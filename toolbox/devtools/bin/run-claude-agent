@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TOOLBOX_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+[[ -f "$TOOLBOX_DIR/env.sh" ]] && source "$TOOLBOX_DIR/env.sh"
+
+FOLDER=""
+PROMPT=""
+MODEL=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) echo "Usage: run-claude-agent --folder <path> --prompt <text> [--model <model>]"; exit 0 ;;
+    --version)
+      CLAUDE_BIN="${CLAUDE_AGENT_BIN:-}"
+      if [[ -z "$CLAUDE_BIN" ]]; then
+        CLAUDE_BIN=$(command -v claude 2>/dev/null || true)
+      fi
+      if [[ -z "$CLAUDE_BIN" || ! -x "$CLAUDE_BIN" ]]; then
+        echo "Error: claude binary not found." >&2
+        echo "Set CLAUDE_AGENT_BIN in $TOOLBOX_DIR/env.sh (see env.sh.example)." >&2
+        exit 1
+      fi
+      exec "$CLAUDE_BIN" --version
+      ;;
+    --folder)  FOLDER="$2"; shift 2 ;;
+    --prompt)  PROMPT="$2"; shift 2 ;;
+    --model)   MODEL="$2"; shift 2 ;;
+    *) echo "Unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
+
+if [[ -z "$FOLDER" ]]; then
+  echo "Error: --folder is required" >&2
+  exit 1
+fi
+if [[ -z "$PROMPT" ]]; then
+  echo "Error: --prompt is required" >&2
+  exit 1
+fi
+
+if [[ -n "${CLAUDE_AGENT_ALLOWED_FOLDERS:-${CURSOR_AGENT_ALLOWED_FOLDERS:-}}" ]]; then
+  ALLOWLIST="${CLAUDE_AGENT_ALLOWED_FOLDERS:-${CURSOR_AGENT_ALLOWED_FOLDERS:-}}"
+  IFS=',' read -ra ALLOWED <<< "$ALLOWLIST"
+  REAL_FOLDER=$(realpath "$FOLDER" 2>/dev/null || echo "$FOLDER")
+  MATCH=false
+  for af in "${ALLOWED[@]}"; do
+    REAL_AF=$(realpath "$af" 2>/dev/null || echo "$af")
+    if [[ "$REAL_FOLDER" == "$REAL_AF" || "$REAL_FOLDER" == "$REAL_AF"/* ]]; then
+      MATCH=true
+      break
+    fi
+  done
+  if ! $MATCH; then
+    echo "Error: folder not in allowlist: $FOLDER" >&2
+    exit 1
+  fi
+fi
+
+if [[ ! -d "$FOLDER" ]]; then
+  echo "Error: folder not found: $FOLDER" >&2
+  exit 1
+fi
+
+cd "$FOLDER"
+
+CLAUDE_BIN="${CLAUDE_AGENT_BIN:-}"
+if [[ -z "$CLAUDE_BIN" ]]; then
+  CLAUDE_BIN=$(command -v claude 2>/dev/null || true)
+fi
+if [[ -z "$CLAUDE_BIN" || ! -x "$CLAUDE_BIN" ]]; then
+  echo "Error: claude binary not found." >&2
+  echo "Set CLAUDE_AGENT_BIN in $TOOLBOX_DIR/env.sh (see env.sh.example)." >&2
+  exit 1
+fi
+
+CMD=("$CLAUDE_BIN" -p "$PROMPT" --output-format text --dangerously-skip-permissions)
+[[ -n "$MODEL" ]] && CMD+=(--model "$MODEL")
+
+exec "${CMD[@]}"

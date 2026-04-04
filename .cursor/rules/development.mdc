@@ -1,0 +1,22 @@
+---
+description: Development order of operations — code is truth, docs follow, test what you ship
+alwaysApply: true
+---
+
+# Development Order of Operations
+
+This project is under active, rapid development. The running code is the **single source of truth**.
+
+## During Development
+
+- **Code > Docs**: If documentation contradicts the code, the code is correct. Align docs to match the real logic, never the reverse.
+- **Code > Tests**: Unit tests may lag behind. Do not assume tests reflect current behavior.
+- **When editing**: Prioritize working logic. Update docs and tests to reflect reality, not the other way around.
+
+## After Finishing Something Significant
+
+When you complete a major feature or substantial change from a plan:
+
+1. **Update the design doc.** Ensure `docs/design.md` reflects the new or changed design. If the feature represents an entirely new area that doesn't fit the existing doc, create a new design document in `docs/` instead.
+
+

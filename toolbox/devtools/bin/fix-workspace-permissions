@@ -1,0 +1,130 @@
+#!/bin/bash
+set -euo pipefail
+
+# Fixes file ownership/permissions under /mnt/workspace so that per-agent
+# Linux users (gis-XXXXXXXX in the 'agents' group) can read, write, and
+# delete files that were created before the multi-agent isolation model
+# was introduced.
+#
+# Must be run as root inside the toolbox-devtools container.
+#
+# Usage:
+#
+#   # Dry-run — show what would change without touching anything:
+#   docker exec -it <container> fix-workspace-permissions --dry-run
+#
+#   # Regular filesystem (Docker named volume / ext4):
+#   #   Runs chgrp -R agents + chmod -R g+rwX on /mnt/workspace.
+#   docker exec -it <container> fix-workspace-permissions
+#
+#   # GCSFuse mount — live remount with world-writable file modes:
+#   #   Requires GCP_KEY_FILE and GCSFUSE_OPTIONS env vars (already set in
+#   #   the container from docker-compose). Lazy-unmounts and re-mounts
+#   #   /mnt/workspace with --file-mode=666 --dir-mode=777.
+#   docker exec -it <container> env REMOUNT=1 fix-workspace-permissions
+#
+#   # GCSFuse mount — dry-run the remount (prints commands, no changes):
+#   docker exec -it <container> env REMOUNT=1 fix-workspace-permissions --dry-run
+#
+#   # Custom workspace path:
+#   docker exec -it <container> fix-workspace-permissions /mnt/workspace/specific-agent
+
+WORKSPACE="${1:-/mnt/workspace}"
+DRY_RUN=false
+[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=true && WORKSPACE="${2:-/mnt/workspace}"
+
+if [[ "$(id -u)" -ne 0 ]]; then
+    echo "ERROR: must run as root" >&2
+    exit 1
+fi
+
+AGENTS_GID=$(getent group agents 2>/dev/null | cut -d: -f3 || echo "")
+if [[ -z "$AGENTS_GID" ]]; then
+    echo "ERROR: 'agents' group not found" >&2
+    exit 1
+fi
+
+is_fuse_mount() {
+    grep -q " $1 fuse" /proc/mounts 2>/dev/null
+}
+
+if is_fuse_mount "$WORKSPACE"; then
+    echo "=== GCSFuse mount detected at $WORKSPACE ==="
+    echo ""
+    echo "gcsfuse controls file modes at mount time — chmod/chown have no effect."
+    echo "To fix, add these flags to the GCSFUSE_OPTIONS environment variable"
+    echo "in docker-compose and restart the container:"
+    echo ""
+    echo "  --file-mode=666 --dir-mode=777"
+    echo ""
+    echo "Example (docker-compose.yaml):"
+    echo "  GCSFUSE_OPTIONS=--only-dir local/agent-workspace --file-mode=666 --dir-mode=777 -o allow_other"
+    echo ""
+
+    # Offer live remount if the user wants it now.
+    if [[ "${REMOUNT:-}" == "1" ]]; then
+        echo "REMOUNT=1 detected — attempting live remount..."
+
+        MOUNT_LINE=$(grep " $WORKSPACE fuse" /proc/mounts | head -1)
+        DEVICE=$(echo "$MOUNT_LINE" | awk '{print $1}')
+
+        # Extract bucket name (gcsfuse mount device is the bucket name)
+        BUCKET="$DEVICE"
+        KEY_FILE="${GCP_KEY_FILE:-}"
+        OPTS="${GCSFUSE_OPTIONS:-}"
+
+        if [[ -z "$KEY_FILE" ]]; then
+            echo "ERROR: GCP_KEY_FILE not set — cannot remount" >&2
+            exit 1
+        fi
+
+        # Strip old file-mode/dir-mode if present, add new ones
+        OPTS=$(echo "$OPTS" | sed -E 's/--file-mode=[0-9]+//g; s/--dir-mode=[0-9]+//g')
+        OPTS="$OPTS --file-mode=666 --dir-mode=777"
+
+        echo "  fusermount -uz $WORKSPACE"
+        echo "  gcsfuse --implicit-dirs --key-file \$GCP_KEY_FILE $OPTS $BUCKET $WORKSPACE"
+
+        if $DRY_RUN; then
+            echo "(dry-run — no changes made)"
+            exit 0
+        fi
+
+        fusermount -uz "$WORKSPACE" || { echo "ERROR: unmount failed" >&2; exit 1; }
+        gcsfuse --implicit-dirs --key-file "$KEY_FILE" $OPTS "$BUCKET" "$WORKSPACE"
+
+        echo "Remount complete. Verifying:"
+        ls -la "$WORKSPACE/" | head -5
+    fi
+    exit 0
+fi
+
+echo "=== Regular filesystem at $WORKSPACE ==="
+echo "Agents GID: $AGENTS_GID (agents)"
+echo ""
+
+# Count affected entries
+TOTAL=$(find "$WORKSPACE" -maxdepth 3 -not -group "$AGENTS_GID" 2>/dev/null | wc -l)
+echo "Files/dirs not owned by 'agents' group (depth ≤ 3): $TOTAL"
+
+if [[ "$TOTAL" -eq 0 ]]; then
+    echo "Nothing to fix."
+    exit 0
+fi
+
+if $DRY_RUN; then
+    echo ""
+    echo "Would run:"
+    echo "  chgrp -R agents $WORKSPACE"
+    echo "  chmod -R g+rwX $WORKSPACE"
+    echo ""
+    echo "(dry-run — no changes made)"
+    exit 0
+fi
+
+echo "Fixing: chgrp -R agents + chmod -R g+rwX ..."
+chgrp -R agents "$WORKSPACE"
+chmod -R g+rwX "$WORKSPACE"
+
+echo "Done. Sample:"
+ls -la "$WORKSPACE/" | head -10

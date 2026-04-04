@@ -1,0 +1,120 @@
+import { Activity, BarChart3, Bug, FileCode2, Lightbulb, MapPin, MessageCircle, SlidersHorizontal } from 'lucide-react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { getApiDisplayLabel } from '../config'
+import { ResetMenu } from '../features/reset/ResetMenu'
+
+const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+  `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+    isActive
+      ? 'border border-cyan-400/35 bg-cyan-950/50 text-cyan-200 shadow-[0_0_20px_-6px_rgba(34,211,238,0.45)]'
+      : 'border border-transparent text-slate-400 hover:border-slate-600 hover:bg-slate-900/60 hover:text-slate-200'
+  }`
+
+export default function AppShell() {
+  const location = useLocation()
+  const isChat = location.pathname === '/chat'
+
+  return (
+    <div className="gits-app-bg flex min-h-screen">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-cyan-500/15 bg-slate-950/70 backdrop-blur-sm md:flex">
+        <div className="border-b border-cyan-500/10 p-4">
+          <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.35em] text-cyan-500/90">
+            Ghost In the Shell
+          </div>
+          <div className="mt-1 text-lg font-semibold tracking-wide text-slate-100">Dashboard</div>
+          <div className="mt-2 font-mono text-[10px] uppercase tracking-widest text-fuchsia-400/70">
+            Soul Whispering
+          </div>
+        </div>
+        <nav className="flex flex-col gap-0.5 p-3">
+          <NavLink to="/gis" className={navLinkClass} end>
+            <MapPin className="h-4 w-4 shrink-0 text-cyan-400/90" />
+            GitS
+          </NavLink>
+          <NavLink to="/insights" className={navLinkClass}>
+            <Lightbulb className="h-4 w-4 shrink-0 text-cyan-400/90" />
+            Insights
+          </NavLink>
+          <NavLink to="/report" className={navLinkClass}>
+            <BarChart3 className="h-4 w-4 shrink-0 text-cyan-400/90" />
+            Report
+          </NavLink>
+          <NavLink to="/events" className={navLinkClass}>
+            <Activity className="h-4 w-4 shrink-0 text-cyan-400/90" />
+            Events
+          </NavLink>
+          <NavLink to="/chat" className={navLinkClass}>
+            <MessageCircle className="h-4 w-4 shrink-0 text-cyan-400/90" />
+            Chat
+          </NavLink>
+          <NavLink to="/debug" className={navLinkClass}>
+            <Bug className="h-4 w-4 shrink-0 text-fuchsia-400/80" />
+            Debug
+          </NavLink>
+          <NavLink to="/config" className={navLinkClass}>
+            <SlidersHorizontal className="h-4 w-4 shrink-0 text-cyan-400/90" />
+            Config
+          </NavLink>
+          <NavLink to="/api-docs" className={navLinkClass}>
+            <FileCode2 className="h-4 w-4 shrink-0 text-cyan-400/90" />
+            API
+          </NavLink>
+        </nav>
+        <div className="mt-auto space-y-2 border-t border-cyan-500/10 p-3">
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-red-400/60">
+              Danger
+            </div>
+            <ResetMenu />
+          </div>
+          <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-slate-500">Link</div>
+          <div className="mt-1 break-all font-mono text-[11px] text-cyan-600/90">{getApiDisplayLabel()}</div>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-2 border-b border-cyan-500/15 bg-slate-950/80 px-4 py-3 backdrop-blur-sm md:hidden">
+          <span className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-400/90">GitS</span>
+          <div className="ml-auto flex items-center gap-2">
+            <ResetMenu compact />
+          <nav className="flex gap-3 text-sm">
+            <NavLink to="/gis" className="text-cyan-400/90 hover:text-cyan-300">
+              GitS
+            </NavLink>
+            <NavLink to="/insights" className="text-cyan-400/90 hover:text-cyan-300">
+              Insights
+            </NavLink>
+            <NavLink to="/report" className="text-cyan-400/90 hover:text-cyan-300">
+              Report
+            </NavLink>
+            <NavLink to="/events" className="text-cyan-400/90 hover:text-cyan-300">
+              Events
+            </NavLink>
+            <NavLink to="/chat" className="text-cyan-400/90 hover:text-cyan-300">
+              Chat
+            </NavLink>
+            <NavLink to="/debug" className="text-fuchsia-400/90 hover:text-fuchsia-300">
+              Debug
+            </NavLink>
+            <NavLink to="/config" className="text-cyan-400/90 hover:text-cyan-300">
+              Config
+            </NavLink>
+            <NavLink to="/api-docs" className="text-cyan-400/90 hover:text-cyan-300">
+              API
+            </NavLink>
+          </nav>
+          </div>
+        </header>
+        <main
+          className={`flex-1 p-4 md:p-8 ${isChat ? 'flex min-h-0 flex-col' : ''}`}
+        >
+          <div
+            className={`animate-fade-in ${isChat ? 'flex min-h-0 w-full max-w-none flex-1 flex-col' : 'mx-auto max-w-6xl'}`}
+          >
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  )
+}

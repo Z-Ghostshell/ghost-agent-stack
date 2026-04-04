@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TOOLBOX_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+[[ -f "$TOOLBOX_DIR/env.sh" ]] && source "$TOOLBOX_DIR/env.sh"
+
+FOLDER=""
+PROMPT=""
+MODEL="auto"
+RULES_PROFILE=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) echo "Usage: run-cursor-agent --folder <path> --prompt <text> [--model <model>] [--rules <profile>]"; exit 0 ;;
+    --version)
+      AGENT_BIN="${CURSOR_AGENT_BIN:-}"
+      if [[ -z "$AGENT_BIN" ]]; then
+        AGENT_BIN=$(command -v agent 2>/dev/null || true)
+      fi
+      if [[ -z "$AGENT_BIN" || ! -x "$AGENT_BIN" ]]; then
+        echo "Error: cursor agent binary not found." >&2
+        echo "Set CURSOR_AGENT_BIN in $TOOLBOX_DIR/env.sh (see env.sh.example)." >&2
+        exit 1
+      fi
+      exec "$AGENT_BIN" --version
+      ;;
+    --folder)  FOLDER="$2"; shift 2 ;;
+    --prompt)  PROMPT="$2"; shift 2 ;;
+    --model)   MODEL="$2"; shift 2 ;;
+    --rules)   RULES_PROFILE="$2"; shift 2 ;;
+    *) echo "Unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
+
+if [[ -z "$FOLDER" ]]; then
+  echo "Error: --folder is required" >&2
+  exit 1
+fi
+if [[ -z "$PROMPT" ]]; then
+  echo "Error: --prompt is required" >&2
+  exit 1
+fi
+
+if [[ -n "${CURSOR_AGENT_ALLOWED_FOLDERS:-}" ]]; then
+  IFS=',' read -ra ALLOWED <<< "$CURSOR_AGENT_ALLOWED_FOLDERS"
+  REAL_FOLDER=$(realpath "$FOLDER" 2>/dev/null || echo "$FOLDER")
+  MATCH=false
+  for af in "${ALLOWED[@]}"; do
+    REAL_AF=$(realpath "$af" 2>/dev/null || echo "$af")
+    if [[ "$REAL_FOLDER" == "$REAL_AF" || "$REAL_FOLDER" == "$REAL_AF"/* ]]; then
+      MATCH=true
+      break
+    fi
+  done
+  if ! $MATCH; then
+    echo "Error: folder not in allowlist: $FOLDER" >&2
+    exit 1
+  fi
+fi
+
+if [[ ! -d "$FOLDER" ]]; then
+  echo "Error: folder not found: $FOLDER" >&2
+  exit 1
+fi
+
+cd "$FOLDER"
+
+AGENT_BIN="${CURSOR_AGENT_BIN:-}"
+if [[ -z "$AGENT_BIN" ]]; then
+  AGENT_BIN=$(command -v agent 2>/dev/null || true)
+fi
+if [[ -z "$AGENT_BIN" || ! -x "$AGENT_BIN" ]]; then
+  echo "Error: cursor agent binary not found." >&2
+  echo "Set CURSOR_AGENT_BIN in $TOOLBOX_DIR/env.sh (see env.sh.example)." >&2
+  exit 1
+fi
+
+AGENT_FLAGS=(-p "$PROMPT" --stream-partial-output --output-format stream-json --trust --model "$MODEL")
+
+if [[ -n "$RULES_PROFILE" ]]; then
+  RULES_SRC="/mnt/shared-readonly/cursor-config/$RULES_PROFILE"
+  if [[ ! -d "$RULES_SRC" ]]; then
+    RULES_SRC="$TOOLBOX_DIR/../architect/cursor-config/$RULES_PROFILE"
+  fi
+  if [[ ! -d "$RULES_SRC" ]]; then
+    echo "Error: rules profile not found: $RULES_PROFILE" >&2
+    exit 1
+  fi
+  mkdir -p "$FOLDER/.cursor"
+  ln -sfn "$RULES_SRC" "$FOLDER/.cursor/rules"
+  trap 'rm -f "$FOLDER/.cursor/rules"; rmdir "$FOLDER/.cursor" 2>/dev/null' EXIT
+  "$AGENT_BIN" "${AGENT_FLAGS[@]}"
+  exit $?
+else
+  exec "$AGENT_BIN" "${AGENT_FLAGS[@]}"
+fi
