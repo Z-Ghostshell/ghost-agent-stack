@@ -1,16 +1,14 @@
 <p align="center">
-  <img src="https://res.bizs.app/web/icon/webp/main.webp" width="128" height="128" alt="Ghost in the Shell" />
+  <img src="https://res.bizs.app/web/ghost/icon/ghost-main.webp" width="128" height="128" alt="Ghost in the Shell" />
 </p>
 
-<h1 align="center">Ghost in the Shell (GitS)</h1>
+<h1 align="center">Ghost in the Shell</h1>[![test](https://github.com/Z-Ghostshell/ghost/actions/workflows/test.yml/badge.svg)](https://github.com/Z-Ghostshell/ghost/actions/workflows/test.yml)
 
 <p align="center">
   <strong>Many AI agents on one host</strong> — each with personality, purpose, rules, and tools. Agents think, act, observe, and remember. They coordinate through schedules, channels (including Slack), inter-agent messaging, and optional <strong>Ghost Whisper</strong> evaluation on the heartbeat path.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Z-Ghostshell/ghost"><code>github.com/Z-Ghostshell/ghost</code></a>
-  ·
   <a href="https://ghost.bizs.app/">ghost.bizs.app</a> — overview, worlds, roadmap, contribute
 </p>
 
@@ -23,7 +21,9 @@
 
 ## Prerequisites
 
-- **[Docker](https://docs.docker.com/get-docker/)** — enough to run the local stack below.
+- **[Docker](https://docs.docker.com/get-docker/)** — for development, you only need Docker; it is enough to run the local stack below.
+
+Optionally, you can run things directly on the host — both the Go engine and the dashboard.
 
 Working on the Go server or the dashboard from source needs **Go** and **Node.js** (versions in [`go.mod`](go.mod) and [`.tool-versions`](.tool-versions)). See the checklist in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
