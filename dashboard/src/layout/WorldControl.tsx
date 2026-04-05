@@ -101,9 +101,24 @@ export function WorldControl() {
   }
 
   const loaded = status?.loaded
-  const label = loaded
-    ? `${status?.world_name ?? '?'}${status?.config_file ? ` (${status.config_file})` : ''}`
-    : 'Idle (no world)'
+  const needsWorld = status !== null && !status.loaded
+  const statusLine = loaded ? (
+    <span className="text-slate-200">
+      {status?.world_name ?? '?'}
+      {status?.config_file ? <span className="text-slate-400"> ({status.config_file})</span> : null}
+    </span>
+  ) : (
+    <span>
+      <span
+        className={
+          needsWorld ? 'world-loader-idle-text font-medium text-cyan-200' : 'text-slate-200'
+        }
+      >
+        Idle
+      </span>
+      <span className="text-slate-400"> (no world)</span>
+    </span>
+  )
 
   return (
     <>
@@ -117,13 +132,23 @@ export function WorldControl() {
           <Loader2 className="h-10 w-10 animate-spin text-cyan-400" />
         </div>
       )}
-      <div className="rounded-lg border border-cyan-500/20 bg-slate-900/60 px-3 py-2 text-xs text-slate-300">
-        <div className="font-mono text-[10px] uppercase tracking-wider text-cyan-500/80">World</div>
-        <div className="mt-1 text-[11px] text-slate-200">{label}</div>
-        {err && <div className="mt-1 text-red-400/90">{err}</div>}
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div
+        className={`min-w-[236px] rounded-lg border bg-slate-900/60 px-3.5 py-3 text-sm text-slate-300 ${
+          needsWorld ? 'world-loader-idle-attention' : 'border-cyan-500/20'
+        }`}
+      >
+        <div className="font-mono text-[11px] uppercase tracking-wider text-cyan-500/80">World</div>
+        <div className="mt-1.5 break-words text-[13px] leading-snug">{statusLine}</div>
+        {needsWorld && (
+          <p className="world-loader-idle-hint mt-2 rounded border bg-amber-950/35 px-2 py-2 text-[12px] leading-relaxed text-amber-100/95">
+            <span className="font-medium text-amber-200">Load a world first</span> — choose a YAML above, then{' '}
+            <span className="font-mono text-amber-100/90">Load</span>, before agents and schedules run.
+          </p>
+        )}
+        {err && <div className="mt-1.5 text-[12px] text-red-400/90">{err}</div>}
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
           <select
-            className="max-w-[180px] rounded border border-slate-600 bg-slate-950 px-2 py-1 text-[11px] text-slate-200"
+            className="max-w-[200px] min-h-[2rem] shrink-0 rounded border border-slate-600 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-200"
             value={selected}
             onChange={(e) => setSelected(e.target.value)}
             disabled={loading || !!loaded}
@@ -137,7 +162,7 @@ export function WorldControl() {
           </select>
           <button
             type="button"
-            className="rounded border border-cyan-600/50 bg-cyan-950/50 px-2 py-1 text-[11px] text-cyan-200 hover:bg-cyan-900/50 disabled:opacity-40"
+            className="rounded border border-cyan-600/50 bg-cyan-950/50 px-3 py-1.5 text-[12px] text-cyan-200 hover:bg-cyan-900/50 disabled:opacity-40"
             disabled={loading || !selected || !!loaded}
             onClick={() => void loadWorld()}
           >
@@ -145,7 +170,7 @@ export function WorldControl() {
           </button>
           <button
             type="button"
-            className="rounded border border-amber-700/50 bg-amber-950/40 px-2 py-1 text-[11px] text-amber-200 hover:bg-amber-900/40 disabled:opacity-40"
+            className="rounded border border-amber-700/50 bg-amber-950/40 px-3 py-1.5 text-[12px] text-amber-200 hover:bg-amber-900/40 disabled:opacity-40"
             disabled={loading || !loaded}
             onClick={() => void unloadWorld()}
           >
@@ -153,7 +178,7 @@ export function WorldControl() {
           </button>
           <button
             type="button"
-            className="text-[10px] text-slate-500 underline hover:text-slate-300"
+            className="text-[11px] text-slate-500 underline hover:text-slate-300"
             onClick={() => {
               void refresh()
               void loadConfigs()
