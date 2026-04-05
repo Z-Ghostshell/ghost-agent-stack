@@ -27,4 +27,7 @@ export const gits = {
     'rounded-lg border border-cyan-500/25 bg-slate-950/50 px-3 py-2 text-sm text-slate-300 hover:border-cyan-400/40 hover:bg-cyan-950/30',
   linkCyan: 'text-cyan-400 underline decoration-dotted underline-offset-2 hover:text-cyan-300',
   hudLabel: 'text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-500/80',
+  /** Amber callout for form/table errors (Config, Insights, etc.). */
+  configErrBanner:
+    'rounded-xl border border-amber-500/35 bg-gradient-to-r from-amber-950/50 to-amber-950/30 px-4 py-3 text-sm text-amber-50 shadow-[0_0_24px_-8px_rgba(245,158,11,0.35)]',
 } as const

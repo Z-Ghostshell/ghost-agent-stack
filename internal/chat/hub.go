@@ -373,6 +373,21 @@ func (h *Hub) Unsubscribe(channelName string, sub *ChannelSub) {
 	ch.unsubscribe(sub)
 }
 
+// Clear removes all channels and closes subscriber streams (e.g. on world unload).
+func (h *Hub) Clear() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, ch := range h.channels {
+		ch.mu.Lock()
+		for sub := range ch.subs {
+			delete(ch.subs, sub)
+			close(sub.C)
+		}
+		ch.mu.Unlock()
+	}
+	h.channels = make(map[string]*SharedChannel)
+}
+
 // ListAllChannels returns summaries of all channels (for admin/API use).
 func (h *Hub) ListAllChannels() []ChannelInfo {
 	h.mu.RLock()

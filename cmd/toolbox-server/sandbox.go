@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -122,8 +121,10 @@ func singleQuote(s string) string {
 //
 // Shared read-only resources at /mnt/shared-readonly are inherited from
 // the parent namespace (e.g. gcsfuse mounts) and remain accessible as-is.
-func sandboxArgs(shell, command string, user *agentUser, agentID string) []string {
-	ws := filepath.Join("/mnt/workspace", agentID)
+// hostWorkspace is the real filesystem path to bind at /workspace (e.g.
+// /mnt/workspace/world0/agent-1 when --workdir is /mnt/workspace).
+func sandboxArgs(shell, command string, user *agentUser, hostWorkspace string) []string {
+	ws := hostWorkspace
 
 	var sb strings.Builder
 

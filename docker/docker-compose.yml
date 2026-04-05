@@ -1,13 +1,21 @@
-# World1 (Tachikoma) stack — separate named volumes and ports from docker-compose.yml.
-# Usage (from repo root): WORLD=world1 make up  |  docker compose -f docker/docker-compose.world1.yml up -d
-# Ghost API: http://localhost:2368  |  Dashboard: http://localhost:5173  |  Postgres host: localhost:5436
+# GIS local dev — world0, world1, world6 share this file (world9 uses docker-compose.world9.yml).
+#
+# Ghost starts idle (no world) unless GHOST_CONFIG or --world-config is set. Config discovery uses
+# GHOST_CONFIG_DIR (default /app/config in container). Load a world via dashboard or POST /api/admin/worlds/load.
+# Optional boot-time world: set GHOST_CONFIG=/app/config/<file>.yaml in .env.ghost (or pass command below).
+# Storage paths /mnt/data/<world_id>, etc. come from world_id inside that YAML (see cmd/ghost + config).
+#
+# From repo root:  WORLD=world1 make up
+# Raw compose:      docker compose -f docker/docker-compose.yml up -d
+#
+# Ports: Ghost 2368 · Dashboard 5173 · Postgres 5438 · Devtools 9092
+# Shared named volumes (gis_*); docker compose down before switching stacks that use the same Postgres data.
 
-name: gis-world1
+name: gis-local
 
 services:
   ghost-db:
     image: postgres:17
-    container_name: ghost-db-world1
     environment:
       POSTGRES_DB: ghost
       POSTGRES_USER: ghost
@@ -15,7 +23,7 @@ services:
     volumes:
       - ghost_postgres_data:/var/lib/postgresql/data
     ports:
-      - "5436:5432"
+      - "5438:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ghost"]
       interval: 5s
@@ -26,26 +34,24 @@ services:
   ghost:
     build:
       context: ..
-      dockerfile: Dockerfile
-    container_name: ghost-world1
+      dockerfile: docker/Dockerfile
     ports:
       - "2368:2368"
     volumes:
       - ghost_data:/mnt/data
-      - ../config/world1-tachikoma-config.yaml:/app/config/world-config.yaml:ro
+      - agent_workspace:/mnt/workspace
+      - artifact_repos:/mnt/repos
+      - ../config:/app/config:ro
       - ../toolbox:/app/toolbox:ro
       - ../architect:/app/architect:ro
-      - ../prompt_debug/world1:/mnt/prompt_debug
+      - ../prompt_debug:/mnt/prompt_debug
     env_file:
-      - .env.ghost
+      - env.ghost
     environment:
-      # Omit GIS_EVENT_PUBLISHER for local dev (pubsub needs GIS_PUBSUB_PROJECT + GIS_PUBSUB_TOPIC).
+      - GHOST_CONFIG_DIR=/app/config
       - DATABASE_URL=postgres://ghost:ghost@ghost-db:5432/ghost?sslmode=disable
       - SESSION_SECRET=dev-session-secret-change-me
-      - GHOST_DATA_DIR=/mnt/data
-      - GHOST_PROMPT_DEBUG_DIR=/mnt/prompt_debug
       - GHOST_LOG_LEVEL=info
-      # LOCAL_GHOST_SERVER_ADMIN_KEY from .env.ghost (same as gis/.env).
       - GIS_ADMIN_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174
     depends_on:
       ghost-db:
@@ -63,9 +69,8 @@ services:
       dockerfile: Dockerfile
       args:
         LOCAL_GHOST_SERVER_URL: http://localhost:2368
-    container_name: dashboard-world1
     env_file:
-      - .env.ghost
+      - env.ghost
     environment:
       - GIS_DASHBOARD_PUBLIC_URL=http://localhost:5173
     ports:
@@ -79,20 +84,16 @@ services:
     build:
       context: ..
       dockerfile: toolbox/devtools/Dockerfile
-    container_name: toolbox-devtools-world1
-    # --multi-agent: unshare + bind mounts; CAP_SYS_ADMIN alone is often insufficient in Docker.
     privileged: true
     ports:
-      - "9091:9090"
+      - "9092:9090"
     volumes:
       - agent_workspace:/mnt/workspace
+      - artifact_repos:/mnt/repos
+      - ../config:/app/config:ro
       - ../architect/cursor-config:/mnt/shared-readonly/cursor-config:ro
     env_file:
-      - .env.ghost
-    environment:
-      - WORKSPACE_ROOT=/mnt/workspace
-      # GitHub HTTPS auth: GITHUB_TOKEN / GH_TOKEN in docker/.env.ghost (env_file). Avoid empty
-      # ${GITHUB_TOKEN:-} here — it overrides env_file when the host has no GITHUB_TOKEN.
+      - env.ghost
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9090/healthz"]
       interval: 5s
@@ -102,8 +103,10 @@ services:
 
 volumes:
   ghost_postgres_data:
-    name: gis_world1_ghost_pgdata
+    name: gis_ghost_pgdata
   ghost_data:
-    name: gis_world1_ghost_data
+    name: gis_ghost_data
   agent_workspace:
-    name: gis_world1_agent_workspace
+    name: gis_agent_workspace
+  artifact_repos:
+    name: gis_artifact_repos

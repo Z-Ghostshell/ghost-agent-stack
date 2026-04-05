@@ -1,7 +1,9 @@
 import { Activity, BarChart3, Bug, FileCode2, Lightbulb, MapPin, MessageCircle, SlidersHorizontal } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { getApiDisplayLabel } from '../config'
+import LlmSetupPromptModal from '../features/onboarding/LlmSetupPromptModal'
 import { ResetMenu } from '../features/reset/ResetMenu'
+import { WorldControl } from './WorldControl'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
@@ -16,6 +18,7 @@ export default function AppShell() {
 
   return (
     <div className="gits-app-bg flex min-h-screen">
+      <LlmSetupPromptModal />
       <aside className="hidden w-64 shrink-0 flex-col border-r border-cyan-500/15 bg-slate-950/70 backdrop-blur-sm md:flex">
         <div className="border-b border-cyan-500/10 p-4">
           <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.35em] text-cyan-500/90">
@@ -24,6 +27,9 @@ export default function AppShell() {
           <div className="mt-1 text-lg font-semibold tracking-wide text-slate-100">Dashboard</div>
           <div className="mt-2 font-mono text-[10px] uppercase tracking-widest text-fuchsia-400/70">
             Soul Whispering
+          </div>
+          <div className="mt-3">
+            <WorldControl />
           </div>
         </div>
         <nav className="flex flex-col gap-0.5 p-3">

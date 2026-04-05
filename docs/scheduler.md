@@ -41,7 +41,7 @@ flowchart LR
 ```
 
 - **Registration** writes armed rows with `fire_at` (and optional `cron_expr` for recurring).
-- **Scheduler** (`internal/scheduler`) runs in the ghost process, only when `DATABASE_URL` is set and migrations have created `schedules`.
+- **Scheduler** (`internal/scheduler`) runs in the ghost process when migrations have created `schedules` (PostgreSQL is required for Ghost).
 - **Delivery** uses the control plane’s `SendMessage(agentID, "schedule", content)` so the message enters the same inbox path as a human WebSocket message.
 
 ---

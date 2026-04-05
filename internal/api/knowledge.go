@@ -10,6 +10,9 @@ import (
 )
 
 func (s *Server) knowledgeBriefing(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	text, err := s.cp.KnowledgeBriefing(r.Context(), agentID)
 	if err != nil {
@@ -22,6 +25,9 @@ func (s *Server) knowledgeBriefing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createKnowledge(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))
@@ -51,6 +57,9 @@ func (s *Server) createKnowledge(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listKnowledge(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))
@@ -100,6 +109,9 @@ func attachKnowledgeAccess(ctx context.Context, ks store.KnowledgeStore, entries
 }
 
 func (s *Server) getKnowledge(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))
@@ -121,6 +133,9 @@ func (s *Server) getKnowledge(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateKnowledge(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))
@@ -160,6 +175,9 @@ func (s *Server) updateKnowledge(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteKnowledge(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))
@@ -176,6 +194,9 @@ func (s *Server) deleteKnowledge(w http.ResponseWriter, r *http.Request) {
 
 // deleteKnowledgeByTeam (DELETE /api/knowledge?team_id=X) bulk-deletes all knowledge for a team.
 func (s *Server) deleteKnowledgeByTeam(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))
@@ -198,6 +219,9 @@ func (s *Server) deleteKnowledgeByTeam(w http.ResponseWriter, r *http.Request) {
 
 // transferKnowledgeOwner (POST /api/knowledge/{id}/transfer) changes owner_id.
 func (s *Server) transferKnowledgeOwner(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))
@@ -228,6 +252,9 @@ func (s *Server) transferKnowledgeOwner(w http.ResponseWriter, r *http.Request) 
 
 // setKnowledgeAccess (PUT /api/knowledge/{id}/access) replaces the full access list.
 func (s *Server) setKnowledgeAccess(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))
@@ -259,6 +286,9 @@ func (s *Server) setKnowledgeAccess(w http.ResponseWriter, r *http.Request) {
 
 // grantKnowledgeAccess (POST /api/knowledge/{id}/access) grants read or write to an agent or a team.
 func (s *Server) grantKnowledgeAccess(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))
@@ -293,6 +323,9 @@ func (s *Server) grantKnowledgeAccess(w http.ResponseWriter, r *http.Request) {
 
 // revokeKnowledgeAccess (DELETE /api/knowledge/{id}/access/{agent_id}) revokes access.
 func (s *Server) revokeKnowledgeAccess(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ks := s.cp.KnowledgeStore()
 	if ks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("knowledge store not available"))

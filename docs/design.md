@@ -46,6 +46,20 @@ Read this section first; the rest of `design.md` and the linked docs spell out b
 
 ---
 
+## World lifecycle (idle vs boot-time)
+
+Ghost can start **idle** (HTTP + Postgres up; no agents, no scheduler) or with a **boot-time world** from a YAML file.
+
+- **CLI**: `--world-config <path>` (and deprecated `--config` alias). If neither flag nor `GHOST_CONFIG` is set, the process uses **idle** `WorldCfg` (empty `world` / `world_id`, no agents).
+- **Runtime load**: Admin APIs under `/api/admin/worlds/` list configs (`GHOST_CONFIG_DIR`, default `config` or `/app/config` in Docker), **load** a YAML (relative path, `.yaml`/`.yml` only, no `..`), and **unload** the current world. Load requires no active world; unload stops the scheduler, stops all agents, clears shared chat channels, and resets the plane to idle paths.
+- **Plane**: `Plane.WorldLoaded()` gates world-scoped HTTP handlers; **503** with `code: "world_not_loaded"` when idle. `GET /api/agents` returns `[]` when idle; `GET /healthz` stays **200**.
+- **Scheduler**: Started after boot and after load-world; **cancelled** on unload.
+- **Slack**: Registered at startup when the boot-time world enables Slack; **runtime** `load`/`unload` stops Slack channels and may register a new Slack client when the loaded YAML enables it.
+
+Full walkthrough (admin APIs, env vars, idle HTTP contract, Docker): [world-loader.md](world-loader.md).
+
+---
+
 ## Concept index
 
 Use this table to jump into the doc that matches a concept. It is the same map the marketing site summarizes.
@@ -65,7 +79,8 @@ Use this table to jump into the doc that matches a concept. It is the same map t
 | Scheduler | Time-based wake, `schedules` | [scheduler.md](scheduler.md) |
 | Channels | Slack, world channel behavior | [channels.md](channels.md) |
 | Events | Envelopes, propagation | [events.md](events.md) |
-| Control plane | Startup, registries | [control-plane.md](control-plane.md) |
+| Control plane | Startup, registries, world load/unload | [control-plane.md](control-plane.md) |
+| Dynamic world load | Idle boot, admin load/unload, `world_not_loaded` HTTP | [world-loader.md](world-loader.md) |
 | DSL & snippets | Archetypes, `extends`, templates | [dsl.md](dsl.md) |
 | Git / devtools | Repo tooling from workspace | [git_repo.md](git_repo.md) |
 | LLM providers | Backends | [llm-providers.md](llm-providers.md) |
@@ -119,7 +134,7 @@ When handling an inbox or whisper wake, the agent loads config (atomic pointer +
 
 ### Memory
 
-Conversation summaries are stored per agent: **`memories` in PostgreSQL** when `DATABASE_URL` is available, else timestamped markdown under the agent data dir. Old entries are pruned by token budget.
+Conversation summaries are stored per agent in the **`memories`** PostgreSQL table (`DATABASE_URL` is required). Old entries are pruned by token budget.
 
 **Memory consolidation** (optional, `consolidation_interval` in `config.md`) periodically distills older entries via an LLM pass and `MemoryStore.Consolidate`, keeping the most recent turns verbatim. Uses the same whisper-style model as Ghost Whisper; requires a configured whisper provider.
 
@@ -136,7 +151,7 @@ Comparison to memory, skills, and goals: [knowledge.md](knowledge.md) (*Comparis
 ## Tools, skills, toolbox
 
 - **Tools** — Everything the agent does goes through named tools. **Regular** tools run in the sandbox; **`syscall.*`** tools hit the control plane and are gated by privilege groups and overrides in `config.md` / `world-config.yaml`. **`syscall.skill.*`** is always available. Full tables and channel tools: [tools.md](tools.md).
-- **Skills** — Runtime-acquired knowledge + optional toolbox bindings; catalog under `architect/skills/`, state in Postgres (`agent_skills`) or `skills.yaml` when DB-less (`syscall.skill.list` / `acquire` / `activate` / `drop`). [skills.md](skills.md).
+- **Skills** — Runtime-acquired knowledge + optional toolbox bindings; catalog under `architect/skills/`, state in Postgres (`agent_skills`) (`syscall.skill.list` / `acquire` / `activate` / `drop`). [skills.md](skills.md).
 - **Toolbox** — Containerized or local CLI execution via `toolbox.yaml` and `RemoteExecutor`. [toolbox-containers.md](toolbox-containers.md), [tool-cli.md](tool-cli.md).
 - **Artifacts** — Binary outputs stay on disk; metadata flows through responses and events. [events.md](events.md), [agent-workspace.md](agent-workspace.md), [artifact-system.md](artifact-system.md).
 

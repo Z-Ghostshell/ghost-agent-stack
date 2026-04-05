@@ -155,14 +155,21 @@ func (s *server) prepareExec(ctx context.Context, req execRequest) (*execContext
 			return nil, fmt.Errorf("create agent user: %w", err)
 		}
 
-		workspaceDir := filepath.Join("/mnt/workspace", agentID)
+		workspaceDir := filepath.Join(s.workdir, agentID)
+		if w := strings.TrimSpace(req.Workdir); w != "" && filepath.IsAbs(w) {
+			cw := filepath.Clean(w)
+			root := filepath.Clean(s.workdir)
+			if cw != root && isUnderDir(cw, root) {
+				workspaceDir = cw
+			}
+		}
 		_ = os.MkdirAll(workspaceDir, 0o755)
 		// Chown to the agent user so the sandboxed process can write.
 		// The directory is root-owned after MkdirAll; without chown the
 		// agent gets EPERM.
 		_ = os.Chown(workspaceDir, user.uid, user.gid)
 
-		args := sandboxArgs(s.shell, req.Command, user, agentID)
+		args := sandboxArgs(s.shell, req.Command, user, workspaceDir)
 		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		cmd.Env = sandboxEnv(user, req.Env, s.toolchainPath)

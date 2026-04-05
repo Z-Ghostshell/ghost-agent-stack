@@ -1,6 +1,7 @@
 # Standalone Complex — single full-privilege agent (Proto / proto-9).
 # Boot: point GIS at this file (e.g. ghost -config config/world0-standalone-complex.yaml).
 world: world0-Standalone-Complex
+world_id: world0
 
 agents:
   - id: proto-9

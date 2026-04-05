@@ -3,13 +3,18 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
 // WorldCfg is the top-level runtime configuration loaded from world-config.yaml.
 type WorldCfg struct {
-	World          string                     `yaml:"world"`
+	World string `yaml:"world"`
+	// WorldID is a single path segment for Docker shared volumes (e.g. world0, world9).
+	// When set, ApplyWorldIDStoragePaths may set data/workspace/prompt_debug under /mnt/* unless env overrides are set.
+	WorldID        string                     `yaml:"world_id,omitempty"`
 	TimeScale      string                     `yaml:"time_scale,omitempty"`
 	Agents         []WorldCfgAgent            `yaml:"agents"`
 	Player         WorldCfgPlayer             `yaml:"player"`
@@ -143,6 +148,19 @@ type WorldCfgPaths struct {
 	PromptDebug string   `yaml:"prompt_debug,omitempty"`
 }
 
+// IdleWorldCfg returns a safe baseline when no world is loaded at process start.
+// World and WorldID are empty so BootWorld skips; agents manifest is empty.
+func IdleWorldCfg() WorldCfg {
+	c := DefaultWorldCfg()
+	c.World = ""
+	c.WorldID = ""
+	c.Agents = nil
+	c.WorldState = nil
+	c.Toolboxes = nil
+	c.SharedChat = nil
+	return c
+}
+
 func DefaultWorldCfg() WorldCfg {
 	return WorldCfg{
 		World:  "world0",
@@ -206,4 +224,79 @@ func expandAgents(agents []WorldCfgAgent) []WorldCfgAgent {
 		}
 	}
 	return out
+}
+
+// ApplyEnvOverrides lets environment variables override config file values (same as ghost main).
+func ApplyEnvOverrides(cfg *WorldCfg) {
+	if cfg == nil {
+		return
+	}
+	if v := os.Getenv("GHOST_ADDR"); v != "" {
+		cfg.Server.Addr = v
+	}
+	if v := os.Getenv("GHOST_LOG_LEVEL"); v != "" {
+		cfg.Server.LogLevel = v
+	}
+	if v := os.Getenv("GHOST_WORLD"); v != "" {
+		cfg.World = v
+	}
+	if v := os.Getenv("GHOST_DATA_DIR"); v != "" {
+		cfg.Paths.Data = v
+	}
+	if v := os.Getenv("WORKSPACE_DIR"); v != "" {
+		cfg.Paths.Workspace = v
+	}
+	if v := os.Getenv("GHOST_AGENTS_DIR"); v != "" {
+		cfg.Paths.Agents = v
+	}
+	if v := os.Getenv("GHOST_SKILLS_DIR"); v != "" {
+		cfg.Paths.Skills = v
+	}
+	if v := os.Getenv("GHOST_WORLDS_DIR"); v != "" {
+		cfg.Paths.Worlds = v
+	}
+	if v := os.Getenv("GHOST_PROMPT_DEBUG_DIR"); v != "" {
+		cfg.Paths.PromptDebug = v
+	}
+	if v := os.Getenv("SLACK_AGENT_ID"); v != "" {
+		cfg.Channels.Slack.AgentID = v
+	}
+}
+
+// ApplyWorldIDStoragePaths sets paths under /mnt/data, /mnt/workspace, and /mnt/prompt_debug from
+// cfg.WorldID when non-empty. Skips a path when the corresponding env var is already set
+// (GHOST_DATA_DIR, WORKSPACE_DIR, GHOST_PROMPT_DEBUG_DIR).
+func ApplyWorldIDStoragePaths(cfg *WorldCfg) {
+	if cfg == nil {
+		return
+	}
+	id := strings.TrimSpace(cfg.WorldID)
+	if id == "" {
+		return
+	}
+	if os.Getenv("GHOST_DATA_DIR") == "" {
+		cfg.Paths.Data = filepath.Join("/mnt/data", id)
+	}
+	if os.Getenv("WORKSPACE_DIR") == "" {
+		cfg.Paths.Workspace = filepath.Join("/mnt/workspace", id)
+	}
+	if os.Getenv("GHOST_PROMPT_DEBUG_DIR") == "" {
+		cfg.Paths.PromptDebug = filepath.Join("/mnt/prompt_debug", id)
+	}
+}
+
+// ArtifactReposDirFromConfig returns os.Getenv("ARTIFACT_REPOS_DIR") when set; otherwise when
+// cfg.WorldID is non-empty, filepath.Join("/mnt/repos", world_id).
+func ArtifactReposDirFromConfig(cfg *WorldCfg) string {
+	if v := os.Getenv("ARTIFACT_REPOS_DIR"); v != "" {
+		return v
+	}
+	if cfg == nil {
+		return ""
+	}
+	id := strings.TrimSpace(cfg.WorldID)
+	if id == "" {
+		return ""
+	}
+	return filepath.Join("/mnt/repos", id)
 }

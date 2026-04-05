@@ -1,0 +1,52 @@
+# Compose for CI toolbox integration tests.
+# Artifact-system provides the repo API; toolbox-devtools runs the tools.
+# Shared "repos" volume lets repo-git checkout bare repos created by artifact-system.
+services:
+  artifact-system:
+    build:
+      context: ..
+      dockerfile: toolbox/artifact-server/Dockerfile
+    ports:
+      - "2370:2369"
+    volumes:
+      - repos:/mnt/repos
+      - ../architect/templates:/app/templates:ro
+    environment:
+      REPOS_DIR: /mnt/repos
+      TEMPLATES_DIR: /app/templates
+      LISTEN_ADDR: ":2369"
+      RESEED_TEMPLATES: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:2369/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  toolbox-devtools:
+    build:
+      context: ..
+      dockerfile: toolbox/devtools/Dockerfile
+    cap_add:
+      - SYS_ADMIN
+    ports:
+      - "9091:9090"
+    volumes:
+      - repos:/mnt/repos
+      - workspace:/mnt/workspace
+    environment:
+      CURSOR_API_KEY: "crsr_test_dummy_key_for_ci"
+      ANTHROPIC_API_KEY: "sk-ant-test-dummy-key-for-ci"
+      ARTIFACT_REPOS_DIR: /mnt/repos
+      ARTIFACT_API_URL: http://artifact-system:2369/api/v1
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9090/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      artifact-system:
+        condition: service_healthy
+
+volumes:
+  repos:
+  workspace:

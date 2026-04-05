@@ -6,6 +6,9 @@ import (
 )
 
 func (s *Server) getAgentSecrets(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResp("method not allowed"))
 		return
@@ -26,6 +29,9 @@ func (s *Server) getAgentSecrets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postAgentSecrets(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResp("method not allowed"))
 		return
@@ -53,6 +59,9 @@ func (s *Server) postAgentSecrets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) patchAgentEnv(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	if r.Method != http.MethodPatch {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResp("method not allowed"))
 		return

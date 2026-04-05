@@ -31,16 +31,18 @@ import (
 
 // Config holds control plane configuration.
 type Config struct {
-	DataDir        string // Ghost internal data root (/mnt/data or ./data)
-	WorkspaceDir   string // Agent workspace root (/mnt/workspace or ""); empty = use DataDir
-	AgentsDir      string
-	SkillsDir      string
-	SkillsExtra    []string // optional extra catalog roots from paths.skills_extra
-	TasksDir       string   // Global task templates (architect/tasks)
-	WorldsDir      string
-	SnippetsDir    string // DSL shared snippet templates (architect/snippets)
-	BasesDir       string // DSL base archetypes for extends (architect/bases)
-	World          string
+	DataDir      string // Ghost internal data root (/mnt/data or ./data)
+	WorkspaceDir string // Agent workspace root (/mnt/workspace or ""); empty = use DataDir
+	AgentsDir    string
+	SkillsDir    string
+	SkillsExtra  []string // optional extra catalog roots from paths.skills_extra
+	TasksDir     string   // Global task templates (architect/tasks)
+	WorldsDir    string
+	SnippetsDir  string // DSL shared snippet templates (architect/snippets)
+	BasesDir     string // DSL base archetypes for extends (architect/bases)
+	World        string
+	// WorldID is the YAML world_id path segment (e.g. world0) for shared Docker volumes; empty if unset.
+	WorldID        string
 	Agents         []config.WorldCfgAgent            // explicit agent manifest from world-config.yaml
 	Toolboxes      map[string]config.WorldCfgToolbox // world-level toolbox allow-list; nil = allow all
 	WorldState     map[string]string                 // initial world state KV pairs from config
@@ -99,6 +101,14 @@ type Plane struct {
 
 	mu     sync.RWMutex
 	agents map[string]*managedAgent
+
+	worldMu         sync.RWMutex
+	worldLoaded     bool
+	loadedConfigRel string
+	loadedWorldName string
+
+	schedCancel context.CancelFunc
+	schedWG     sync.WaitGroup
 }
 
 type managedAgent struct {
@@ -764,7 +774,7 @@ func (p *Plane) CreateAgent(ctx context.Context, cfg types.AgentConfig) (*agent.
 		devRX = dr
 	}
 	baseDevtools := map[string]string{
-		"AGENT_ID":        cfg.ID,
+		"AGENT_ID":        devtoolsRemoteAgentID(p.cfg.WorldID, cfg.ID),
 		"AGENT_WORKSPACE": cfg.WorkspaceDir,
 	}
 
@@ -1158,6 +1168,14 @@ func (p *Plane) toolboxAllowed(name string) bool {
 	return ok && tb.Enabled
 }
 
+// PromptDebugDir is the directory where LLM prompt JSON is written (matches agents); may be empty if disabled.
+func (p *Plane) PromptDebugDir() string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(p.cfg.PromptDebugDir)
+}
+
 // probeDevtools attempts to connect to the devtools sidecar, retrying a few
 // times to tolerate startup races (e.g. sidecar still mounting gcsfuse).
 // When RequireRemoteDevtools is set and all attempts fail, it returns nil
@@ -1179,8 +1197,9 @@ func (p *Plane) probeDevtools(agentID, workspaceDir string) (*toolbox.RemoteWork
 			if c.Healthy() {
 				remote := toolbox.NewRemoteExecutor(url, 30, 65536)
 				remote.SetWorkdir(workspaceDir)
+				remote.SetArtifactDir(workspaceDir)
 				remote.SetEnv(map[string]string{
-					"AGENT_ID":        agentID,
+					"AGENT_ID":        devtoolsRemoteAgentID(p.cfg.WorldID, agentID),
 					"AGENT_WORKSPACE": workspaceDir,
 				})
 				slog.Info("devtools connected", "url", url, "agent_id", agentID)
@@ -1202,6 +1221,16 @@ func (p *Plane) probeDevtools(agentID, workspaceDir string) (*toolbox.RemoteWork
 	return nil, nil
 }
 
+// devtoolsRemoteAgentID is the identity toolbox-server uses for sandbox + /workspace/*
+// when WorldID is set: <world_id>/<agent_id> under the volume root; otherwise bare agent_id.
+func devtoolsRemoteAgentID(worldID, agentID string) string {
+	w := strings.TrimSpace(worldID)
+	if w == "" {
+		return agentID
+	}
+	return filepath.Join(w, agentID)
+}
+
 // registerBuiltinTools registers skill list/acquire/drop and tools from
 // tm (AllTools). Used by buildToolRegistry and by hot-reload so toolbox
 // and skill toolbox loading are not duplicated on reload.
@@ -1219,7 +1248,7 @@ func (p *Plane) registerBuiltinTools(reg *tools.Registry, tm config.ToolsMD, exe
 					"toolbox", tbName, "skill", skillName, "agent_id", agentID)
 				return nil, nil
 			}
-			result, err := toolbox.Load(source, filter, agentID)
+			result, err := toolbox.Load(source, filter, devtoolsRemoteAgentID(p.cfg.WorldID, agentID))
 			if err != nil {
 				return nil, err
 			}
@@ -1314,7 +1343,7 @@ func (p *Plane) registerBuiltinTools(reg *tools.Registry, tm config.ToolsMD, exe
 	}
 	registerWSRead := func() {
 		if wsClient != nil {
-			reg.Register(tools.NewRemoteReadFileTool(wsClient, agentID))
+			reg.Register(tools.NewRemoteReadFileTool(wsClient, devtoolsRemoteAgentID(p.cfg.WorldID, agentID)))
 		} else if requireRemote {
 			reg.Register(tools.NewUnavailableTool("workspace.read", "Read a file from the agent's workspace", devtoolsUnavailableMsg, tools.NewReadFileTool("", nil).Spec()))
 		} else {
@@ -1323,7 +1352,7 @@ func (p *Plane) registerBuiltinTools(reg *tools.Registry, tm config.ToolsMD, exe
 	}
 	registerWSWrite := func() {
 		if wsClient != nil {
-			reg.Register(tools.NewRemoteWriteFileTool(wsClient, agentID))
+			reg.Register(tools.NewRemoteWriteFileTool(wsClient, devtoolsRemoteAgentID(p.cfg.WorldID, agentID)))
 		} else if requireRemote {
 			reg.Register(tools.NewUnavailableTool("workspace.write", "Write a file to the agent's workspace", devtoolsUnavailableMsg, tools.NewWriteFileTool("", nil).Spec()))
 		} else {

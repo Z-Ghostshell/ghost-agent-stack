@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Z-Ghostshell/ghost/internal/agent"
@@ -30,6 +31,8 @@ type Server struct {
 	cp              *control.Plane
 	srv             *http.Server
 	channels        []channel.Channel
+	channelsMu      sync.Mutex
+	baseCtx         context.Context
 	shutdownTimeout time.Duration
 	sessionSecret   string
 	sessionTTL      time.Duration
@@ -58,9 +61,48 @@ func NewServer(addr string, cp *control.Plane, shutdownTimeout time.Duration, sc
 	return s
 }
 
+// SetBaseContext stores the process context for runtime-registered channels (e.g. Slack after load-world).
+func (s *Server) SetBaseContext(ctx context.Context) {
+	s.baseCtx = ctx
+}
+
 // RegisterChannel adds a channel to the server. Must be called before Run.
 func (s *Server) RegisterChannel(ch channel.Channel) {
+	s.channelsMu.Lock()
 	s.channels = append(s.channels, ch)
+	s.channelsMu.Unlock()
+}
+
+// RegisterRuntimeChannel appends a channel and starts it (call after Run).
+func (s *Server) RegisterRuntimeChannel(ch channel.Channel) {
+	s.channelsMu.Lock()
+	s.channels = append(s.channels, ch)
+	s.channelsMu.Unlock()
+	ctx := s.baseCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	go func() {
+		slog.Info("starting runtime channel", "channel", ch.Name())
+		if err := ch.Start(ctx); err != nil {
+			slog.Error("runtime channel exited", "channel", ch.Name(), "error", err)
+		}
+	}()
+}
+
+// StopSlackChannels stops and removes all Slack channels from the server (world unload).
+func (s *Server) StopSlackChannels() {
+	s.channelsMu.Lock()
+	defer s.channelsMu.Unlock()
+	kept := make([]channel.Channel, 0, len(s.channels))
+	for _, ch := range s.channels {
+		if ch.Name() == "slack" {
+			_ = ch.Stop()
+			continue
+		}
+		kept = append(kept, ch)
+	}
+	s.channels = kept
 }
 
 func (s *Server) buildMux() {
@@ -144,6 +186,11 @@ func (s *Server) buildMux() {
 	mux.HandleFunc("POST /api/admin/reset/agents", s.adminResetAgents)
 	mux.HandleFunc("POST /api/admin/reset/memory", s.adminResetMemory)
 
+	mux.HandleFunc("GET /api/admin/worlds/configs", s.listWorldConfigs)
+	mux.HandleFunc("GET /api/admin/worlds/status", s.worldStatus)
+	mux.HandleFunc("POST /api/admin/worlds/load", s.loadWorld)
+	mux.HandleFunc("POST /api/admin/worlds/unload", s.unloadWorld)
+
 	mux.HandleFunc("GET /ws/channels/{name}", s.channelWebSocket)
 	mux.HandleFunc("GET /api/channels", s.listChannels)
 
@@ -168,8 +215,10 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("api: listen %s: %w", s.addr, err)
 	}
 
-	// Start all channels in background goroutines
-	for _, ch := range s.channels {
+	s.channelsMu.Lock()
+	startChs := append([]channel.Channel(nil), s.channels...)
+	s.channelsMu.Unlock()
+	for _, ch := range startChs {
 		ch := ch
 		go func() {
 			slog.Info("starting channel", "channel", ch.Name())
@@ -193,7 +242,10 @@ func (s *Server) Run(ctx context.Context) error {
 		slog.Info("api server shutting down", "timeout", s.shutdownTimeout)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), s.shutdownTimeout)
 		defer cancel()
-		for _, ch := range s.channels {
+		s.channelsMu.Lock()
+		stopChs := append([]channel.Channel(nil), s.channels...)
+		s.channelsMu.Unlock()
+		for _, ch := range stopChs {
 			_ = ch.Stop()
 		}
 		s.cp.Shutdown(shutdownCtx)
@@ -209,6 +261,9 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 
 // createAgent (POST /api/agents) creates an agent. Body may include team_id for knowledge access.
 func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	var cfg types.AgentConfig
 	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorResp("invalid request body: "+err.Error()))
@@ -247,6 +302,9 @@ func (s *Server) listAgents(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) getAgent(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	a, ok := s.cp.GetAgent(id)
 	if !ok {
@@ -264,6 +322,9 @@ func (s *Server) getAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) startAgent(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	a, err := s.cp.StartAgent(r.Context(), id)
 	if err != nil {
@@ -274,6 +335,9 @@ func (s *Server) startAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stopAgent(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	if err := s.cp.StopAgent(id); err != nil {
 		writeJSON(w, http.StatusNotFound, errorResp(err.Error()))
@@ -297,6 +361,9 @@ func (s *Server) idleAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cleanAgent(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	if err := s.cp.CleanAgent(r.Context(), id); err != nil {
 		writeJSON(w, http.StatusNotFound, errorResp(err.Error()))
@@ -306,6 +373,9 @@ func (s *Server) cleanAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteAgent(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	if err := s.cp.DeleteAgent(r.Context(), id); err != nil {
 		status := http.StatusNotFound
@@ -319,6 +389,9 @@ func (s *Server) deleteAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) agentBriefing(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	briefing, err := s.cp.AgentBriefing(id)
 	if err != nil {
@@ -331,6 +404,9 @@ func (s *Server) agentBriefing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) agentConfig(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	a, ok := s.cp.GetAgent(id)
 	if !ok {
@@ -350,6 +426,9 @@ func (s *Server) agentConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) agentTools(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	a, ok := s.cp.GetAgent(id)
 	if !ok {
@@ -369,6 +448,9 @@ func (s *Server) agentTools(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) agentToolsBrief(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	a, ok := s.cp.GetAgent(id)
 	if !ok {
@@ -386,6 +468,9 @@ func (s *Server) agentToolsBrief(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	id := r.PathValue("id")
 	a, ok := s.cp.GetAgent(id)
 	if !ok {
@@ -443,6 +528,9 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 func (s *Server) listMemories(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	mems, err := s.cp.ListMemories(r.Context(), agentID)
 	if err != nil {
@@ -453,6 +541,9 @@ func (s *Server) listMemories(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) memoryBrief(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	brief, err := s.cp.MemoryBrief(r.Context(), agentID)
 	if err != nil {
@@ -465,6 +556,9 @@ func (s *Server) memoryBrief(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) memoryStats(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	stats, err := s.cp.GetMemoryStats(r.Context(), agentID)
 	if err != nil {
@@ -475,6 +569,9 @@ func (s *Server) memoryStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) clearMemory(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	deleted, err := s.cp.ClearMemory(r.Context(), agentID)
 	if err != nil {
@@ -485,6 +582,9 @@ func (s *Server) clearMemory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) pruneMemory(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	var body struct {
 		Keep int `json:"keep"`
@@ -538,6 +638,9 @@ func (s *Server) getCatalogSkill(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listAgentSkills(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	entries, err := s.cp.ListAgentSkills(r.Context(), agentID)
 	if err != nil {
@@ -548,6 +651,9 @@ func (s *Server) listAgentSkills(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) skillBrief(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	brief, err := s.cp.SkillBrief(r.Context(), agentID)
 	if err != nil {
@@ -560,6 +666,9 @@ func (s *Server) skillBrief(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) acquireSkill(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	var body struct {
 		Skill string `json:"skill"`
@@ -584,6 +693,9 @@ func (s *Server) acquireSkill(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) dropSkill(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	skillName := r.PathValue("skill_name")
 	if err := s.cp.DropSkill(r.Context(), agentID, skillName); err != nil {

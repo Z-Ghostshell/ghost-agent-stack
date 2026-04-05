@@ -46,7 +46,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /toolbox-server /usr/local/bin/toolbox-server
 COPY --from=gcsfuse-installer /usr/bin/gcsfuse /usr/bin/gcsfuse
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY docker/devtools-entrypoint.sh /usr/local/bin/devtools-entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/devtools-entrypoint.sh
 
 # Create the 'agents' group with a fixed GID so it matches across containers
 # (artifact-system uses the same GID for group-writable bare repos).
@@ -136,8 +137,7 @@ ENV TOOLCHAIN_PATH="/opt/toolchain/mise/shims:/opt/toolchain/python/bin"
 
 WORKDIR /toolbox
 
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/devtools-entrypoint.sh"]
 EXPOSE 9090
 HEALTHCHECK --interval=5s --timeout=3s --retries=3 \
     CMD curl -f http://localhost:9090/healthz || exit 1
-CMD ["toolbox-server", "--port", "9090", "--workdir", "/mnt/workspace", "--multi-agent", "--shared-readonly", "/mnt/shared-readonly"]

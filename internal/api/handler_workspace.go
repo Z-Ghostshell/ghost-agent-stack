@@ -59,6 +59,9 @@ func (s *Server) logWorkspaceDevtoolsFailure(agentID, operation string, err erro
 }
 
 func (s *Server) listWorkspaceRepos(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResp("method not allowed"))
 		return
@@ -100,6 +103,9 @@ func truncateForLog(s string, max int) string {
 }
 
 func (s *Server) createWorkspaceRepo(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResp("method not allowed"))
 		return
@@ -200,6 +206,9 @@ func guessRepoNameFromCloneOutput(out string) string {
 }
 
 func (s *Server) workspaceRepoAction(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResp("method not allowed"))
 		return

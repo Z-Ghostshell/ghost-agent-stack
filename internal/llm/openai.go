@@ -16,17 +16,30 @@ import (
 	"github.com/Z-Ghostshell/ghost/pkg/types"
 )
 
-const openaiAPIURL = "https://api.openai.com/v1/chat/completions"
+const defaultOpenAIChatCompletionsURL = "https://api.openai.com/v1/chat/completions"
+
+// OpenAIChatCompletionsURL returns the Chat Completions endpoint URL.
+// If OPENAI_BASE_URL is set (OpenAI-compatible API root, usually ending in /v1), appends /chat/completions.
+// If the value already ends with /chat/completions, it is returned as-is.
+func OpenAIChatCompletionsURL() string {
+	base := strings.TrimSpace(os.Getenv("OPENAI_BASE_URL"))
+	if base == "" {
+		return defaultOpenAIChatCompletionsURL
+	}
+	b := strings.TrimRight(base, "/")
+	if strings.HasSuffix(b, "/chat/completions") {
+		return b
+	}
+	return b + "/chat/completions"
+}
 
 type OpenAIProvider struct {
-	apiKey string
 	model  string
 	client *http.Client
 }
 
 func NewOpenAIProvider(model string) *OpenAIProvider {
 	return &OpenAIProvider{
-		apiKey: os.Getenv("OPENAI_API_KEY"),
 		model:  model,
 		client: &http.Client{Timeout: 120 * time.Second},
 	}
@@ -50,12 +63,12 @@ func (p *OpenAIProvider) Chat(ctx context.Context, req *types.ChatRequest) (*typ
 
 	model := p.effectiveModel(req)
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, openaiAPIURL, bytes.NewReader(jsonBody))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, OpenAIChatCompletionsURL(), bytes.NewReader(jsonBody))
 	if err != nil {
 		return nil, &LLMError{Provider: "openai", Model: model, Kind: ErrKindUnknown, Message: "create request failed", Cause: err}
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
+	httpReq.Header.Set("Authorization", "Bearer "+os.Getenv("OPENAI_API_KEY"))
 
 	start := time.Now()
 	resp, err := p.client.Do(httpReq)
@@ -106,12 +119,12 @@ func (p *OpenAIProvider) StreamChat(ctx context.Context, req *types.ChatRequest)
 
 	model := p.effectiveModel(req)
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, openaiAPIURL, bytes.NewReader(jsonBody))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, OpenAIChatCompletionsURL(), bytes.NewReader(jsonBody))
 	if err != nil {
 		return nil, &LLMError{Provider: "openai", Model: model, Kind: ErrKindUnknown, Message: "create request failed", Cause: err}
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
+	httpReq.Header.Set("Authorization", "Bearer "+os.Getenv("OPENAI_API_KEY"))
 
 	start := time.Now()
 	resp, err := p.client.Do(httpReq)

@@ -35,7 +35,7 @@ export function PromptDebugTab() {
       setItems(Array.isArray(res.data.items) ? res.data.items : [])
       setTotal(typeof res.data.total === 'number' ? res.data.total : 0)
     } else {
-      setError(res.error || 'Prompt list unavailable (is GHOST_PROMPT_DEBUG_DIR set on Ghost?)')
+      setError(res.error || 'Prompt list unavailable (enable paths.prompt_debug or GHOST_PROMPT_DEBUG_DIR on Ghost)')
     }
     setLoading(false)
   }, [])

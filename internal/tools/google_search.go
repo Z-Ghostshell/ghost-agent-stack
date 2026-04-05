@@ -12,13 +12,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Z-Ghostshell/ghost/internal/llm"
 	"github.com/Z-Ghostshell/ghost/pkg/types"
 )
 
-const (
-	googleSearchAPIBase      = "https://generativelanguage.googleapis.com/v1beta/models"
-	googleSearchDefaultModel = "gemini-2.5-flash"
-)
+const googleSearchDefaultModel = "gemini-2.5-flash"
 
 // GoogleSearchTool performs grounded Google Search via the Gemini API.
 // The agent provides a query; the tool sends it to Gemini with the
@@ -35,7 +33,7 @@ func NewGoogleSearchTool() *GoogleSearchTool {
 		apiKey:  os.Getenv("GOOGLE_API_KEY"),
 		model:   googleSearchDefaultModel,
 		client:  &http.Client{Timeout: 60 * time.Second},
-		apiBase: googleSearchAPIBase,
+		apiBase: llm.GeminiModelsBaseURL(),
 	}
 }
 

@@ -6,7 +6,7 @@ Artifact versioning (bare Git repos at `/mnt/repos/`) is handled by the **Artifa
 
 ## PostgreSQL
 
-Connection is via `DATABASE_URL`. If the connection fails at startup, Ghost falls back to file-only storage and logs a warning.
+Connection is via `DATABASE_URL`, which is **required**. If it is unset, or the server cannot connect, or migrations fail, Ghost **exits** at startup (no file-only fallback).
 
 Migrations are embedded in `internal/store/pgstore/migrations/` and run automatically on startup.
 
@@ -111,46 +111,38 @@ Primary key: `(knowledge_id, agent_id, permission)`. Index on `agent_id`.
 
 Primary key: `(agent_id, provider, model, day)`. Index on `day`.
 
-### PostgreSQL vs Filesystem Fallback
+### Structured state (PostgreSQL)
 
-| Data            | With PostgreSQL          | Without PostgreSQL                       |
-|-----------------|--------------------------|------------------------------------------|
-| Agent records   | `agents` table           | In-memory only (lost on restart)         |
-| Memories        | `memories` table         | `/mnt/data/agents/{id}/memory/*.md`      |
-| Skills          | `agent_skills` table     | `/mnt/data/agents/{id}/skills.yaml`      |
-| Knowledge       | `knowledge` + `knowledge_access` tables | Not available                |
-| Tasks           | `tasks` table            | Not available                            |
-| Token usage     | `token_usage_daily` table | In-memory only (since reboot)           |
+Agent records, memories, skills, knowledge, tasks, schedules, token usage, and related features use the tables above. There is no DB-less mode.
 
-Events, world state, and workspace files always use the filesystem regardless of database availability.
+Events, world state, and workspace files still use the filesystem under `/mnt/data` and the workspace root.
 
 ## Data Directory — `/mnt/data`
 
-The data directory (default `data/`, or `/mnt/data` when GCS is configured via `GHOST_DATA_DIR`) holds Ghost internal runtime state.
+When **`world_id`** is set in the world YAML (e.g. `world0`), Ghost sets `DataDir`, workspace, prompt-debug, and artifact-repo roots to `/mnt/data/{world_id}`, `/mnt/workspace/{world_id}`, `/mnt/prompt_debug/{world_id}`, and `/mnt/repos/{world_id}` unless **`GHOST_DATA_DIR`**, **`WORKSPACE_DIR`**, **`GHOST_PROMPT_DEBUG_DIR`**, or **`ARTIFACT_REPOS_DIR`** are already set in the environment. Local Docker mounts the repo `config/` tree at `/app/config`. Optionally set **`GHOST_CONFIG=/app/config/<file>.yaml`** in the environment for boot-time world, or load a world at runtime via the admin API / dashboard.
+
+The data directory (default `data/`, or an explicit path from env / `world_id` above) holds Ghost internal runtime state.
 
 ```
 /mnt/data/
 ├── events/
 │   └── events.jsonl          # Event WAL (append-only JSONL)
-├── world/
-│   └── state.json            # Shared world state (JSON key-value map)
-└── agents/
-    └── {agent_id}/
-        ├── memory/
-        │   └── {YYYYMMDD-HHMMSS}.md   # Dialogue summaries (file-based fallback)
-        └── skills.yaml                 # Skill state (file-based fallback)
+└── world/
+    └── state.json            # Shared world state (JSON key-value map)
 ```
+
+Agent memory, skills, tasks, and related state live in **PostgreSQL** only. `agents/{id}/` may still contain legacy files from older runs; they are not written in normal operation when Ghost starts with a database.
 
 | Path | Purpose | Writer |
 |------|---------|--------|
 | `events/events.jsonl` | Append-only event WAL, replayed on startup | `internal/events/memory.go` (WithWAL) |
 | `world/state.json` | Shared world state (JSON key-value map) | `internal/world/state.go` |
-| `agents/{id}/memory/*.md` | Timestamped dialogue summaries (no-PG fallback) | `internal/memory/store.go` |
-| `agents/{id}/skills.yaml` | Agent skill state (no-PG fallback) | `internal/skills/state.go` |
 
 ## Agent Workspace — `/mnt/workspace`
 
-Each agent gets an isolated workspace directory at `/mnt/workspace/{agent_id}/`. This is the working directory for the agent's sandbox and for toolbox commands. Cross-agent access is supported.
+With **`world_id`** set, the per-world root is `/mnt/workspace/{world_id}/`; each agent then uses `/mnt/workspace/{world_id}/{agent_id}/`. Without **`world_id`**, the legacy layout `/mnt/workspace/{agent_id}/` applies when the workspace root is `/mnt/workspace`.
+
+Each agent gets an isolated workspace directory under that root. This is the working directory for the agent's sandbox and for toolbox commands. Cross-agent access is supported.
 
 Shared read-only directories (e.g. sites templates) are exposed to all agents via the `WORKSPACE_SHARED_DIRS` config. Agents access them through `workspace.read("sites-template/...")`. See [agent-workspace.md](agent-workspace.md) for the full workspace design: layout, GCS mounts, shared directories, per-agent isolation, toolbox integration, and security.
 

@@ -70,6 +70,11 @@ export const ghostPaths = {
   adminResetAgents: () => `/api/admin/reset/agents`,
   adminResetMemory: () => `/api/admin/reset/memory`,
 
+  worldsConfigs: () => `/api/admin/worlds/configs`,
+  worldsStatus: () => `/api/admin/worlds/status`,
+  worldsLoad: () => `/api/admin/worlds/load`,
+  worldsUnload: () => `/api/admin/worlds/unload`,
+
   channels: () => `/api/channels`,
 }
 

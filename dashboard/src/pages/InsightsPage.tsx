@@ -1,25 +1,37 @@
-import { Network, Sparkles, type LucideIcon } from 'lucide-react'
+import { BookOpen, Network, Sparkles, type LucideIcon } from 'lucide-react'
 import { gits } from '../theme/gitsUi'
 import { useTabParam } from '../hooks/useTabParam'
 import { AgentInsightsTab } from '../features/gis/AgentInsightsTab'
 import { SkillsTab } from '../features/gis/SkillsTab'
 
-type InsightsTab = 'agent-insights' | 'skills'
+type InsightsTab = 'agents' | 'skills'
 
 const tabs: { key: InsightsTab; label: string; icon: LucideIcon }[] = [
-  { key: 'agent-insights', label: 'Agent Insights', icon: Network },
+  { key: 'agents', label: 'Agent Insights', icon: Network },
   { key: 'skills', label: 'Skills', icon: Sparkles },
 ]
 
 export default function InsightsPage() {
   const tabIds = tabs.map((t) => t.key) as readonly InsightsTab[]
-  const [activeTab, setActiveTab] = useTabParam(tabIds, 'agent-insights')
+  const [activeTab, setActiveTab] = useTabParam(tabIds, 'agents')
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className={gits.pageTitle}>Insights</h1>
-        <p className={gits.pageSub}>Agent briefings and skills catalog — deeper views into the engine.</p>
+      <div className="relative mb-6 overflow-hidden rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-cyan-950/45 via-slate-950/90 to-violet-950/40 p-6 shadow-[0_0_40px_-12px_rgba(34,211,238,0.2)]">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-0 left-0 h-36 w-36 rounded-full bg-violet-500/10 blur-3xl" />
+        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/15 px-3 py-1 text-xs font-medium text-cyan-200 ring-1 ring-cyan-400/30">
+              <BookOpen className="h-3.5 w-3.5" aria-hidden />
+              Engine intelligence
+            </span>
+            <h1 className={`mt-3 ${gits.pageTitle}`}>Insights</h1>
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-300">
+              Read plain-text briefings per agent, or browse the global skills catalog. Same HUD style as Config—built for quick scans.
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className={gits.tabBar}>
@@ -36,7 +48,7 @@ export default function InsightsPage() {
         ))}
       </div>
 
-      {activeTab === 'agent-insights' && <AgentInsightsTab />}
+      {activeTab === 'agents' && <AgentInsightsTab />}
       {activeTab === 'skills' && <SkillsTab />}
     </div>
   )

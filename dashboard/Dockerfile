@@ -1,5 +1,7 @@
 # Build context: this directory (gis/dashboard). Compose uses context ../dashboard from docker/.
-FROM node:20-bookworm-slim AS build
+# Node 24 + npm 11 (see package.json packageManager) so Docker matches local dev / .nvmrc.
+FROM node:24-bookworm-slim AS build
+RUN npm install -g npm@11.12.1
 WORKDIR /app
 
 COPY package.json package-lock.json ./

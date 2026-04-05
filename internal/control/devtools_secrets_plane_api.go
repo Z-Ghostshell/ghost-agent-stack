@@ -91,6 +91,11 @@ func (p *Plane) UpsertScopedDevtoolsSecret(ctx context.Context, scope, teamID, a
 	if err != nil {
 		return "", err
 	}
+	if scope == "global" {
+		if err := ApplyGhostProcessEnvFromKeyValue(key, value); err != nil {
+			return "", err
+		}
+	}
 	p.RefreshDevtoolsEnvAfterScopedSecretChange(ctx, scope, teamID, agentID)
 	return id, nil
 }

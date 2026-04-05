@@ -1,5 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  Bot,
+  Brain,
+  CheckCircle2,
+  Cpu,
+  Database,
+  FolderGit2,
+  GitBranch,
+  KeyRound,
+  Loader2,
+  Lock,
+  MessageSquare,
+  Plus,
+  Radio,
+  RefreshCw,
+  Route,
+  Sparkles,
+  Wrench,
+  Zap,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { gits } from '../theme/gitsUi'
 import { useTabParam } from '../hooks/useTabParam'
@@ -7,6 +26,7 @@ import { ghostPaths, unwrapAgentsList } from '../api/ghostPaths'
 import { apiGetJson } from '../api/client'
 import { fetchWorkspaceRepos, workspaceRepoAction } from '../features/repos/repoApi'
 import type { WorkspaceRepoEntry } from '../features/repos/types'
+import LlmEndpointOverridesModal from '../features/config/LlmEndpointOverridesModal'
 import {
   deleteDevtoolsSecret,
   listDevtoolsSecrets,
@@ -14,7 +34,123 @@ import {
   type DevtoolsSecretRow,
 } from '../features/config/secretsApi'
 
-const CONFIG_TABS = ['secrets', 'repos'] as const
+const CONFIG_TABS = ['llm', 'channel', 'devtools', 'secrets', 'repos'] as const
+
+const LLM_PROVIDER_CONFIG = [
+  {
+    key: 'OPENAI_API_KEY',
+    label: 'OpenAI',
+    blurb: 'Use this for GPT-family models when your agents point at OpenAI.',
+    docsHref: 'https://platform.openai.com/api-keys',
+    docsLabel: 'Create a key in the OpenAI dashboard',
+    theme: {
+      card: 'border-emerald-500/25 bg-gradient-to-br from-emerald-950/35 via-slate-950/50 to-slate-950 shadow-[0_0_32px_-8px_rgba(16,185,129,0.18)]',
+      iconWrap: 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/30',
+      title: 'text-emerald-100',
+      badgeOn: 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/25',
+      badgeOff: 'bg-slate-800/80 text-slate-500 ring-1 ring-slate-600/40',
+      inputRing: 'focus:border-emerald-400/60 focus:ring-emerald-500/30',
+    },
+  },
+  {
+    key: 'ANTHROPIC_API_KEY',
+    label: 'Anthropic',
+    blurb: 'Claude and other Anthropic models use this key.',
+    docsHref: 'https://console.anthropic.com/settings/keys',
+    docsLabel: 'Create a key in Anthropic Console',
+    theme: {
+      card: 'border-amber-500/25 bg-gradient-to-br from-amber-950/30 via-slate-950/50 to-slate-950 shadow-[0_0_32px_-8px_rgba(245,158,11,0.15)]',
+      iconWrap: 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/30',
+      title: 'text-amber-100',
+      badgeOn: 'bg-amber-500/20 text-amber-100 ring-1 ring-amber-400/25',
+      badgeOff: 'bg-slate-800/80 text-slate-500 ring-1 ring-slate-600/40',
+      inputRing: 'focus:border-amber-400/60 focus:ring-amber-500/30',
+    },
+  },
+  {
+    key: 'GOOGLE_API_KEY',
+    label: 'Google Gemini',
+    blurb: 'Google AI Studio / Gemini API key for Gemini models.',
+    docsHref: 'https://ai.google.dev/gemini-api/docs/api-key',
+    docsLabel: 'Get a Gemini API key (Google AI)',
+    theme: {
+      card: 'border-sky-500/25 bg-gradient-to-br from-sky-950/35 via-violet-950/20 to-slate-950 shadow-[0_0_32px_-8px_rgba(56,189,248,0.18)]',
+      iconWrap: 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/35',
+      title: 'text-sky-100',
+      badgeOn: 'bg-sky-500/20 text-sky-100 ring-1 ring-sky-400/25',
+      badgeOff: 'bg-slate-800/80 text-slate-500 ring-1 ring-slate-600/40',
+      inputRing: 'focus:border-sky-400/60 focus:ring-sky-500/30',
+    },
+  },
+] as const
+
+const LLM_PROVIDER_ICONS = [Zap, Brain, Sparkles] as const
+
+const SLACK_CHANNEL_CONFIG = [
+  {
+    key: 'SLACK_API_KEY',
+    label: 'Slack bot token',
+    blurb: 'Bot user OAuth token — used for posting and reading as the bot.',
+    prefixHint: 'xoxb-',
+    docsHref: 'https://api.slack.com/authentication/token-types#bot',
+    docsLabel: 'Slack — bot user OAuth tokens',
+    theme: {
+      card: 'border-violet-500/25 bg-gradient-to-br from-violet-950/35 via-slate-950/50 to-slate-950 shadow-[0_0_32px_-8px_rgba(139,92,246,0.2)]',
+      iconWrap: 'bg-violet-500/20 text-violet-200 ring-1 ring-violet-400/30',
+      title: 'text-violet-100',
+      badgeOn: 'bg-violet-500/20 text-violet-100 ring-1 ring-violet-400/25',
+      badgeOff: 'bg-slate-800/80 text-slate-500 ring-1 ring-slate-600/40',
+      inputRing: 'focus:border-violet-400/60 focus:ring-violet-500/30',
+    },
+  },
+  {
+    key: 'SLACK_BOT_APP_TOKEN',
+    label: 'Slack app token',
+    blurb: 'App-level token for Socket Mode (real-time connection).',
+    prefixHint: 'xapp-1-',
+    docsHref: 'https://api.slack.com/authentication/token-types#app',
+    docsLabel: 'Slack — app-level tokens',
+    theme: {
+      card: 'border-indigo-500/25 bg-gradient-to-br from-indigo-950/35 via-fuchsia-950/15 to-slate-950 shadow-[0_0_32px_-8px_rgba(99,102,241,0.18)]',
+      iconWrap: 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/30',
+      title: 'text-indigo-100',
+      badgeOn: 'bg-indigo-500/20 text-indigo-100 ring-1 ring-indigo-400/25',
+      badgeOff: 'bg-slate-800/80 text-slate-500 ring-1 ring-slate-600/40',
+      inputRing: 'focus:border-indigo-400/60 focus:ring-indigo-500/30',
+    },
+  },
+] as const
+
+const SLACK_CHANNEL_ICONS = [Bot, Radio] as const
+
+const CURSOR_DEVTOOLS_KEY = {
+  key: 'CURSOR_API_KEY',
+  label: 'Cursor API key',
+  prefixHint: 'crsr_',
+  docsHref: 'https://cursor.com/docs/settings/api-keys',
+  docsLabel: 'Cursor — API keys',
+} as const
+
+const GITHUB_PAT_DOC = {
+  href: 'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens',
+  label: 'GitHub — managing personal access tokens',
+} as const
+
+/** Both names are written with the same value so tools that read either env var work. */
+const GITHUB_PAT_MIRROR_KEYS = ['GITHUB_TOKEN', 'GH_TOKEN'] as const
+
+function maskedFor(rows: DevtoolsSecretRow[], key: string): string | null {
+  const r = rows.find((x) => x.scope === 'global' && x.secret_key === key)
+  return r ? r.masked_value : null
+}
+
+function DocLink(props: { href: string; children: ReactNode }) {
+  return (
+    <a href={props.href} target="_blank" rel="noopener noreferrer" className={gits.linkCyan}>
+      {props.children}
+    </a>
+  )
+}
 
 function formatTs(iso: string): string {
   try {
@@ -36,6 +172,27 @@ export default function ConfigPage() {
       <div className={gits.tabBar}>
         <button
           type="button"
+          className={`${gits.tabBtn} ${tab === 'llm' ? gits.tabActive : gits.tabIdle}`}
+          onClick={() => setTab('llm')}
+        >
+          LLM Provider
+        </button>
+        <button
+          type="button"
+          className={`${gits.tabBtn} ${tab === 'channel' ? gits.tabActive : gits.tabIdle}`}
+          onClick={() => setTab('channel')}
+        >
+          Channel
+        </button>
+        <button
+          type="button"
+          className={`${gits.tabBtn} ${tab === 'devtools' ? gits.tabActive : gits.tabIdle}`}
+          onClick={() => setTab('devtools')}
+        >
+          Devtools
+        </button>
+        <button
+          type="button"
           className={`${gits.tabBtn} ${tab === 'secrets' ? gits.tabActive : gits.tabIdle}`}
           onClick={() => setTab('secrets')}
         >
@@ -49,8 +206,589 @@ export default function ConfigPage() {
           Repos
         </button>
       </div>
+      {tab === 'llm' ? <LlmProviderTab /> : null}
+      {tab === 'channel' ? <ChannelTab /> : null}
+      {tab === 'devtools' ? <DevtoolsTab /> : null}
       {tab === 'secrets' ? <SecretsTab /> : null}
       {tab === 'repos' ? <ReposTab onGoToSecrets={() => setTab('secrets')} /> : null}
+    </div>
+  )
+}
+
+function LlmProviderTab() {
+  const [rows, setRows] = useState<DevtoolsSecretRow[]>([])
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [endpointOverridesOpen, setEndpointOverridesOpen] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const sec = await listDevtoolsSecrets()
+      setRows(sec)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const save = async () => {
+    setError(null)
+    setSaving(true)
+    try {
+      for (const { key } of LLM_PROVIDER_CONFIG) {
+        const v = (draft[key] ?? '').trim()
+        if (v === '') continue
+        await upsertDevtoolsSecret({ scope: 'global', key, value: v })
+      }
+      setDraft({})
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Save failed')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="relative overflow-hidden rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-cyan-950/50 via-slate-950/80 to-violet-950/40 p-6 shadow-[0_0_40px_-12px_rgba(34,211,238,0.2)]">
+        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-12 -left-12 h-40 w-40 rounded-full bg-fuchsia-500/10 blur-3xl" />
+        <div className="relative">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/15 px-3 py-1 text-xs font-medium text-cyan-200 ring-1 ring-cyan-400/30">
+              <KeyRound className="h-3.5 w-3.5" aria-hidden />
+              LLM credentials
+            </span>
+          </div>
+          <h2 className="mt-3 text-xl font-semibold tracking-tight text-slate-50">Connect the models your agents use</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300/90">
+            Add keys for each cloud provider you rely on. They are saved as global secrets and picked up on the next request—no Ghost restart.
+          </p>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+            <li className="flex items-start gap-2 text-sm text-slate-300">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400/90" aria-hidden />
+              <span>Optional: only fill in providers your <span className="font-mono text-cyan-200/90">config.md</span> actually calls.</span>
+            </li>
+            <li className="flex items-start gap-2 text-sm text-slate-300">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-400/90" aria-hidden />
+              <span>Values override container env when both are set.</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      {error ? <div className={gits.configErrBanner}>{error}</div> : null}
+
+      <div className={`${gits.card} overflow-hidden p-0`}>
+        <div className="flex flex-col gap-4 border-b border-cyan-500/20 bg-gradient-to-r from-slate-950/90 via-cyan-950/25 to-slate-950/90 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className={gits.hudLabel}>Provider keys</span>
+            <p className="mt-1 text-sm text-slate-400">
+              Paste a key below, then save. Need a custom API host? Use{' '}
+              <span className="font-medium text-fuchsia-300/90">Endpoint overrides</span>.
+            </p>
+          </div>
+          <div className="flex flex-shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/35 bg-slate-950/60 px-3 py-2 text-sm text-cyan-100 shadow-sm transition hover:border-cyan-400/55 hover:bg-cyan-950/40 disabled:opacity-50"
+              onClick={() => void load()}
+              disabled={loading || saving}
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
+              Refresh
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 rounded-lg border border-fuchsia-500/35 bg-fuchsia-950/30 px-3 py-2 text-sm font-medium text-fuchsia-100 shadow-[0_0_20px_-6px_rgba(217,70,239,0.4)] transition hover:border-fuchsia-400/50 hover:bg-fuchsia-950/45 disabled:opacity-50"
+              onClick={() => setEndpointOverridesOpen(true)}
+              disabled={loading || saving}
+            >
+              <Route className="h-4 w-4" aria-hidden />
+              Endpoint overrides…
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-4 p-5">
+          {LLM_PROVIDER_CONFIG.map((cfg, i) => {
+            const { key, label, blurb, docsHref, docsLabel, theme } = cfg
+            const masked = maskedFor(rows, key)
+            const Icon = LLM_PROVIDER_ICONS[i]!
+            return (
+              <label
+                key={key}
+                className={`block rounded-xl border p-4 transition hover:brightness-[1.03] ${theme.card}`}
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                  <div
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${theme.iconWrap}`}
+                    aria-hidden
+                  >
+                    <Icon className="h-5 w-5" strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 gap-y-1">
+                      <span className={`text-base font-semibold ${theme.title}`}>{label}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          masked ? theme.badgeOn : theme.badgeOff
+                        }`}
+                      >
+                        {masked ? 'Key on file' : 'Not configured'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-slate-400">{blurb}</p>
+                    <div className="mt-2 font-mono text-[10px] leading-relaxed text-slate-500">{key}</div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      <span className="text-slate-500">Get a key: </span>
+                      <DocLink href={docsHref}>{docsLabel}</DocLink>
+                    </p>
+                    {masked ? (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Stored value: <span className="font-mono text-slate-300">{masked}</span>
+                      </p>
+                    ) : null}
+                    <input
+                      className={`${gits.input} mt-3 w-full max-w-xl font-mono text-sm ring-0 transition ${theme.inputRing}`}
+                      type="password"
+                      autoComplete="off"
+                      placeholder={masked ? 'Paste a new key to replace the stored one' : 'Paste your API key here'}
+                      value={draft[key] ?? ''}
+                      onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+                    />
+                  </div>
+                </div>
+              </label>
+            )
+          })}
+        </div>
+
+        <div className="border-t border-cyan-500/15 bg-slate-950/50 px-5 py-4">
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-gradient-to-r from-cyan-600/25 to-cyan-500/20 px-5 py-2.5 text-sm font-semibold text-cyan-50 shadow-[0_0_24px_-6px_rgba(34,211,238,0.45)] transition hover:border-cyan-300/50 hover:from-cyan-500/30 hover:to-cyan-400/25 disabled:opacity-50"
+            onClick={() => void save()}
+            disabled={loading || saving}
+          >
+            {saving ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                Saving…
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4 text-cyan-200" aria-hidden />
+                Save keys
+              </>
+            )}
+          </button>
+          <p className="mt-2 text-xs text-slate-500">Only non-empty fields are written; existing keys stay until you replace them.</p>
+        </div>
+      </div>
+      <LlmEndpointOverridesModal
+        open={endpointOverridesOpen}
+        onClose={() => setEndpointOverridesOpen(false)}
+        rows={rows}
+        onSaved={load}
+      />
+    </div>
+  )
+}
+
+function ChannelTab() {
+  const [rows, setRows] = useState<DevtoolsSecretRow[]>([])
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const sec = await listDevtoolsSecrets()
+      setRows(sec)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const save = async () => {
+    setError(null)
+    setSaving(true)
+    try {
+      for (const { key } of SLACK_CHANNEL_CONFIG) {
+        const v = (draft[key] ?? '').trim()
+        if (v === '') continue
+        await upsertDevtoolsSecret({ scope: 'global', key, value: v })
+      }
+      setDraft({})
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Save failed')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="relative overflow-hidden rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-950/45 via-slate-950/80 to-indigo-950/40 p-6 shadow-[0_0_40px_-12px_rgba(139,92,246,0.22)]">
+        <div className="pointer-events-none absolute -right-20 -top-20 h-52 w-52 rounded-full bg-violet-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-0 left-0 h-36 w-36 rounded-full bg-indigo-500/10 blur-3xl" />
+        <div className="relative">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 px-3 py-1 text-xs font-medium text-violet-200 ring-1 ring-violet-400/30">
+            <MessageSquare className="h-3.5 w-3.5" aria-hidden />
+            Slack channel
+          </span>
+          <h2 className="mt-3 text-xl font-semibold tracking-tight text-slate-50">Wire Ghost to your Slack workspace</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300/90">
+            Optional. Without these tokens, Slack stays disconnected—dashboard chat and other channels still work.
+          </p>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+            <li className="flex items-start gap-2 text-sm text-slate-300">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-violet-400/90" aria-hidden />
+              <span>Tokens are saved as global secrets in the database.</span>
+            </li>
+            <li className="flex items-start gap-2 text-sm text-slate-300">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400/90" aria-hidden />
+              <span>
+                After changing tokens, <strong className="font-medium text-slate-200">restart Ghost</strong> so Socket Mode reconnects.
+              </span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      {error ? <div className={gits.configErrBanner}>{error}</div> : null}
+
+      <div className={`${gits.card} overflow-hidden p-0`}>
+        <div className="flex flex-col gap-4 border-b border-violet-500/20 bg-gradient-to-r from-slate-950/90 via-violet-950/20 to-slate-950/90 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className={gits.hudLabel}>Workspace tokens</span>
+            <p className="mt-1 text-sm text-slate-400">Bot OAuth token + app token for Socket Mode.</p>
+          </div>
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-lg border border-violet-500/35 bg-slate-950/60 px-3 py-2 text-sm text-violet-100 shadow-sm transition hover:border-violet-400/55 hover:bg-violet-950/35 disabled:opacity-50"
+            onClick={() => void load()}
+            disabled={loading || saving}
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
+            Refresh
+          </button>
+        </div>
+
+        <div className="space-y-4 p-5">
+          {SLACK_CHANNEL_CONFIG.map((cfg, i) => {
+            const { key, label, blurb, prefixHint, docsHref, docsLabel, theme } = cfg
+            const masked = maskedFor(rows, key)
+            const Icon = SLACK_CHANNEL_ICONS[i]!
+            return (
+              <label key={key} className={`block rounded-xl border p-4 transition hover:brightness-[1.03] ${theme.card}`}>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${theme.iconWrap}`} aria-hidden>
+                    <Icon className="h-5 w-5" strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 gap-y-1">
+                      <span className={`text-base font-semibold ${theme.title}`}>{label}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          masked ? theme.badgeOn : theme.badgeOff
+                        }`}
+                      >
+                        {masked ? 'Token on file' : 'Not configured'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-slate-400">{blurb}</p>
+                    <div className="mt-2 font-mono text-[10px] text-slate-500">{key}</div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Where to get: <DocLink href={docsHref}>{docsLabel}</DocLink>
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Usually starts with <span className="font-mono text-slate-400">{prefixHint}</span>…
+                    </p>
+                    {masked ? (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Stored: <span className="font-mono text-slate-300">{masked}</span>
+                      </p>
+                    ) : null}
+                    <input
+                      className={`${gits.input} mt-3 w-full max-w-xl font-mono text-sm ring-0 transition ${theme.inputRing}`}
+                      type="password"
+                      autoComplete="off"
+                      placeholder={masked ? 'Paste a new token to replace' : 'Paste token'}
+                      value={draft[key] ?? ''}
+                      onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+                    />
+                  </div>
+                </div>
+              </label>
+            )
+          })}
+        </div>
+
+        <div className="border-t border-violet-500/15 bg-slate-950/50 px-5 py-4">
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-lg border border-violet-400/40 bg-gradient-to-r from-violet-600/25 to-indigo-600/20 px-5 py-2.5 text-sm font-semibold text-violet-50 shadow-[0_0_24px_-6px_rgba(139,92,246,0.4)] transition hover:border-violet-300/50 disabled:opacity-50"
+            onClick={() => void save()}
+            disabled={loading || saving}
+          >
+            {saving ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                Saving…
+              </>
+            ) : (
+              <>
+                <MessageSquare className="h-4 w-4 text-violet-200" aria-hidden />
+                Save tokens
+              </>
+            )}
+          </button>
+          <p className="mt-2 text-xs text-slate-500">Only non-empty fields are written.</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function DevtoolsTab() {
+  const [rows, setRows] = useState<DevtoolsSecretRow[]>([])
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [githubPatDraft, setGithubPatDraft] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const sec = await listDevtoolsSecrets()
+      setRows(sec)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const save = async () => {
+    setError(null)
+    setSaving(true)
+    try {
+      const cursorVal = (draft[CURSOR_DEVTOOLS_KEY.key] ?? '').trim()
+      if (cursorVal !== '') {
+        await upsertDevtoolsSecret({ scope: 'global', key: CURSOR_DEVTOOLS_KEY.key, value: cursorVal })
+      }
+      const pat = githubPatDraft.trim()
+      if (pat !== '') {
+        for (const key of GITHUB_PAT_MIRROR_KEYS) {
+          await upsertDevtoolsSecret({ scope: 'global', key, value: pat })
+        }
+      }
+      setDraft({})
+      setGithubPatDraft('')
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Save failed')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const cursorMasked = maskedFor(rows, CURSOR_DEVTOOLS_KEY.key)
+  const githubMasked =
+    maskedFor(rows, 'GITHUB_TOKEN') ?? maskedFor(rows, 'GH_TOKEN')
+
+  const ghTheme = {
+    card: 'border-emerald-500/25 bg-gradient-to-br from-emerald-950/35 via-slate-950/50 to-slate-950 shadow-[0_0_32px_-8px_rgba(16,185,129,0.18)]',
+    iconWrap: 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/30',
+    title: 'text-emerald-100',
+    badgeOn: 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/25',
+    badgeOff: 'bg-slate-800/80 text-slate-500 ring-1 ring-slate-600/40',
+    inputRing: 'focus:border-emerald-400/60 focus:ring-emerald-500/30',
+  }
+  const cursorTheme = {
+    card: 'border-fuchsia-500/25 bg-gradient-to-br from-fuchsia-950/30 via-slate-950/50 to-slate-950 shadow-[0_0_32px_-8px_rgba(217,70,239,0.15)]',
+    iconWrap: 'bg-fuchsia-500/20 text-fuchsia-200 ring-1 ring-fuchsia-400/30',
+    title: 'text-fuchsia-100',
+    badgeOn: 'bg-fuchsia-500/20 text-fuchsia-100 ring-1 ring-fuchsia-400/25',
+    badgeOff: 'bg-slate-800/80 text-slate-500 ring-1 ring-slate-600/40',
+    inputRing: 'focus:border-fuchsia-400/60 focus:ring-fuchsia-500/30',
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="relative overflow-hidden rounded-2xl border border-fuchsia-500/20 bg-gradient-to-br from-fuchsia-950/35 via-slate-950/80 to-cyan-950/25 p-6 shadow-[0_0_40px_-12px_rgba(217,70,239,0.18)]">
+        <div className="pointer-events-none absolute -right-16 top-0 h-44 w-44 rounded-full bg-fuchsia-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-8 -left-8 h-40 w-40 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="relative">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-fuchsia-500/15 px-3 py-1 text-xs font-medium text-fuchsia-200 ring-1 ring-fuchsia-400/30">
+            <Wrench className="h-3.5 w-3.5" aria-hidden />
+            Devtools integrations
+          </span>
+          <h2 className="mt-3 text-xl font-semibold tracking-tight text-slate-50">Git + Cursor for agents and tools</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300/90">
+            Optional global secrets—same overlay rules as LLM keys. Use a GitHub PAT for HTTPS git; add Cursor Cloud when you use Cursor-backed workflows.
+          </p>
+        </div>
+      </div>
+
+      {error ? <div className={gits.configErrBanner}>{error}</div> : null}
+
+      <div className={`${gits.card} overflow-hidden p-0`}>
+        <div className="flex flex-col gap-4 border-b border-fuchsia-500/20 bg-gradient-to-r from-slate-950/90 via-fuchsia-950/15 to-slate-950/90 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className={gits.hudLabel}>Integrations</span>
+            <p className="mt-1 text-sm text-slate-400">GitHub PAT (mirrored) and Cursor API key.</p>
+          </div>
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-lg border border-fuchsia-500/35 bg-slate-950/60 px-3 py-2 text-sm text-fuchsia-100 shadow-sm transition hover:border-fuchsia-400/50 hover:bg-fuchsia-950/30 disabled:opacity-50"
+            onClick={() => void load()}
+            disabled={loading || saving}
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
+            Refresh
+          </button>
+        </div>
+
+        <div className="space-y-4 p-5">
+          <section>
+            <label className={`block rounded-xl border p-4 transition hover:brightness-[1.03] ${ghTheme.card}`}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${ghTheme.iconWrap}`} aria-hidden>
+                  <GitBranch className="h-5 w-5" strokeWidth={1.75} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 gap-y-1">
+                    <span className={`text-base font-semibold ${ghTheme.title}`}>GitHub personal access token</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        githubMasked ? ghTheme.badgeOn : ghTheme.badgeOff
+                      }`}
+                    >
+                      {githubMasked ? 'Token on file' : 'Not configured'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Authenticates git over HTTPS and GitHub API calls. One paste is stored as both{' '}
+                    <span className="font-mono text-slate-500">GITHUB_TOKEN</span> and{' '}
+                    <span className="font-mono text-slate-500">GH_TOKEN</span>.
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                    Classic PATs often <span className="font-mono text-slate-400">ghp_</span>; fine-grained{' '}
+                    <span className="font-mono text-slate-400">github_pat_</span>.{' '}
+                    <DocLink href={GITHUB_PAT_DOC.href}>{GITHUB_PAT_DOC.label}</DocLink>
+                  </p>
+                  {githubMasked ? (
+                    <p className="mt-2 text-xs text-slate-500">
+                      Stored: <span className="font-mono text-slate-300">{githubMasked}</span>
+                    </p>
+                  ) : null}
+                  <input
+                    className={`${gits.input} mt-3 w-full max-w-xl font-mono text-sm ring-0 transition ${ghTheme.inputRing}`}
+                    type="password"
+                    autoComplete="off"
+                    placeholder={githubMasked ? 'Paste a new PAT to replace' : 'Paste PAT'}
+                    value={githubPatDraft}
+                    onChange={(e) => setGithubPatDraft(e.target.value)}
+                  />
+                </div>
+              </div>
+            </label>
+          </section>
+
+          <section>
+            <label className={`block rounded-xl border p-4 transition hover:brightness-[1.03] ${cursorTheme.card}`}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${cursorTheme.iconWrap}`} aria-hidden>
+                  <Cpu className="h-5 w-5" strokeWidth={1.75} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 gap-y-1">
+                    <span className={`text-base font-semibold ${cursorTheme.title}`}>{CURSOR_DEVTOOLS_KEY.label}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        cursorMasked ? cursorTheme.badgeOn : cursorTheme.badgeOff
+                      }`}
+                    >
+                      {cursorMasked ? 'Key on file' : 'Not configured'}
+                    </span>
+                  </div>
+                  <div className="mt-2 font-mono text-[10px] text-slate-500">{CURSOR_DEVTOOLS_KEY.key}</div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Where to get: <DocLink href={CURSOR_DEVTOOLS_KEY.docsHref}>{CURSOR_DEVTOOLS_KEY.docsLabel}</DocLink>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Often starts with <span className="font-mono text-slate-400">{CURSOR_DEVTOOLS_KEY.prefixHint}</span>…
+                  </p>
+                  {cursorMasked ? (
+                    <p className="mt-2 text-xs text-slate-500">
+                      Stored: <span className="font-mono text-slate-300">{cursorMasked}</span>
+                    </p>
+                  ) : null}
+                  <input
+                    className={`${gits.input} mt-3 w-full max-w-xl font-mono text-sm ring-0 transition ${cursorTheme.inputRing}`}
+                    type="password"
+                    autoComplete="off"
+                    placeholder={cursorMasked ? 'Paste a new key to replace' : 'Paste API key'}
+                    value={draft[CURSOR_DEVTOOLS_KEY.key] ?? ''}
+                    onChange={(e) => setDraft((d) => ({ ...d, [CURSOR_DEVTOOLS_KEY.key]: e.target.value }))}
+                  />
+                </div>
+              </div>
+            </label>
+          </section>
+        </div>
+
+        <div className="border-t border-fuchsia-500/15 bg-slate-950/50 px-5 py-4">
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-lg border border-fuchsia-400/40 bg-gradient-to-r from-fuchsia-600/25 to-cyan-600/15 px-5 py-2.5 text-sm font-semibold text-fuchsia-50 shadow-[0_0_24px_-6px_rgba(217,70,239,0.4)] transition hover:border-fuchsia-300/50 disabled:opacity-50"
+            onClick={() => void save()}
+            disabled={loading || saving}
+          >
+            {saving ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                Saving…
+              </>
+            ) : (
+              <>
+                <Wrench className="h-4 w-4 text-fuchsia-200" aria-hidden />
+                Save integrations
+              </>
+            )}
+          </button>
+          <p className="mt-2 text-xs text-slate-500">Only non-empty fields are written.</p>
+        </div>
+      </div>
     </div>
   )
 }
@@ -102,76 +840,131 @@ function SecretsTab() {
       .sort((x, y) => x.id.localeCompare(y.id))
   }, [agents])
 
+  const scopeBadge = (scope: string) => {
+    const base = 'inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ring-1'
+    if (scope === 'global') return `${base} bg-cyan-500/15 text-cyan-200 ring-cyan-400/30`
+    if (scope === 'team') return `${base} bg-amber-500/15 text-amber-100 ring-amber-400/30`
+    if (scope === 'agent') return `${base} bg-violet-500/15 text-violet-200 ring-violet-400/30`
+    return `${base} bg-slate-700/60 text-slate-400 ring-slate-600/40`
+  }
+
   return (
-    <div>
-      {error ? (
-        <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-950/40 px-4 py-3 text-sm text-amber-100/90">{error}</div>
-      ) : null}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <button type="button" className={gits.btnGhost} onClick={() => void load()} disabled={loading}>
+    <div className="space-y-6">
+      <div className="relative overflow-hidden rounded-2xl border border-rose-500/20 bg-gradient-to-br from-rose-950/35 via-slate-950/85 to-violet-950/35 p-6 shadow-[0_0_40px_-12px_rgba(244,63,94,0.15)]">
+        <div className="pointer-events-none absolute right-0 top-0 h-40 w-40 rounded-full bg-rose-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-0 left-0 h-36 w-36 rounded-full bg-violet-500/10 blur-3xl" />
+        <div className="relative">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-3 py-1 text-xs font-medium text-rose-200 ring-1 ring-rose-400/25">
+            <Lock className="h-3.5 w-3.5" aria-hidden />
+            Secret vault
+          </span>
+          <h2 className="mt-3 text-xl font-semibold tracking-tight text-slate-50">All devtools secrets in one place</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300/90">
+            Every scope—global, team, and agent—including keys from LLM, Channel, and Devtools. Add custom rows here when you need a key that is not on those tabs.
+          </p>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+            <li className="flex items-start gap-2 text-sm text-slate-300">
+              <Database className="mt-0.5 h-4 w-4 shrink-0 text-rose-400/90" aria-hidden />
+              <span>
+                Keys must match <span className="font-mono text-rose-200/80">[A-Z_][A-Z0-9_]*</span>. Values stay masked after save.
+              </span>
+            </li>
+            <li className="flex items-start gap-2 text-sm text-slate-300">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-violet-400/90" aria-hidden />
+              <span>Team IDs come from your agents; pick them when adding a team-scoped secret.</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      {error ? <div className={gits.configErrBanner}>{error}</div> : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 rounded-lg border border-rose-500/35 bg-slate-950/60 px-3 py-2 text-sm text-rose-100 shadow-sm transition hover:border-rose-400/50 hover:bg-rose-950/25 disabled:opacity-50"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
           Refresh
         </button>
-        <button type="button" className={gits.btnGhost} onClick={() => setModalOpen(true)}>
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 rounded-lg border border-violet-400/40 bg-gradient-to-r from-violet-600/30 to-rose-600/20 px-4 py-2 text-sm font-semibold text-violet-50 shadow-[0_0_22px_-6px_rgba(139,92,246,0.45)] transition hover:border-violet-300/55"
+          onClick={() => setModalOpen(true)}
+        >
+          <Plus className="h-4 w-4" aria-hidden />
           Add secret
         </button>
       </div>
-      <div className={`${gits.card} overflow-x-auto`}>
-        <table className="w-full min-w-[720px] border-collapse text-sm text-slate-200">
-          <thead>
-            <tr className={gits.tableHead}>
-              <th className="px-3 py-2">Scope</th>
-              <th className="px-3 py-2">Key</th>
-              <th className="px-3 py-2">Target</th>
-              <th className="px-3 py-2">Masked</th>
-              <th className="px-3 py-2">Updated</th>
-              <th className="px-3 py-2 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800/80">
-            {loading ? (
-              <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
-                  Loading…
-                </td>
+
+      <div className={`${gits.card} overflow-hidden p-0`}>
+        <div className="border-b border-cyan-500/20 bg-gradient-to-r from-slate-950 via-cyan-950/20 to-slate-950 px-4 py-3">
+          <span className={gits.hudLabel}>Registry</span>
+          <p className="mt-0.5 text-xs text-slate-500">Sorted as returned by the server. Delete removes the row permanently.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] border-collapse text-sm text-slate-200">
+            <thead>
+              <tr className="bg-gradient-to-r from-slate-900/95 to-cyan-950/40 text-left text-xs font-semibold uppercase tracking-wider text-cyan-200/90">
+                <th className="px-4 py-3">Scope</th>
+                <th className="px-4 py-3">Key</th>
+                <th className="px-4 py-3">Target</th>
+                <th className="px-4 py-3">Masked</th>
+                <th className="px-4 py-3">Updated</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
-                  No rows. Add a secret or confirm PostgreSQL and admin key are configured.
-                </td>
-              </tr>
-            ) : (
-              rows.map((r) => (
-                <tr key={r.id} className={gits.tableRow}>
-                  <td className="px-3 py-2 font-mono text-xs text-cyan-200/80">{r.scope}</td>
-                  <td className="px-3 py-2 font-mono text-xs">{r.secret_key}</td>
-                  <td className="px-3 py-2 text-slate-400">
-                    {r.scope === 'team' ? r.team_id || '—' : r.scope === 'agent' ? r.agent_id || '—' : '—'}
-                  </td>
-                  <td className="px-3 py-2 font-mono text-xs text-slate-400">{r.masked_value}</td>
-                  <td className="px-3 py-2 text-xs text-slate-500">{formatTs(r.updated_at)}</td>
-                  <td className="px-3 py-2 text-right">
-                    <button
-                      type="button"
-                      className="text-sm text-red-400/90 hover:text-red-300"
-                      onClick={() => {
-                        if (!confirm(`Delete secret ${r.secret_key} (${r.scope})?`)) return
-                        void deleteDevtoolsSecret(r.id)
-                          .then(() => load())
-                          .catch((e) => setError(e instanceof Error ? e.message : 'Delete failed'))
-                      }}
-                    >
-                      Delete
-                    </button>
+            </thead>
+            <tbody className="divide-y divide-slate-800/90">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                    <Loader2 className="mx-auto mb-2 h-6 w-6 animate-spin text-cyan-500/70" aria-hidden />
+                    Loading secrets…
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                    No rows yet. Add a secret or confirm PostgreSQL and the admin API key.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((r) => (
+                  <tr key={r.id} className="transition-colors hover:bg-cyan-950/20">
+                    <td className="px-4 py-3 align-middle">
+                      <span className={scopeBadge(r.scope)}>{r.scope}</span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-200">{r.secret_key}</td>
+                    <td className="max-w-[200px] truncate px-4 py-3 font-mono text-xs text-slate-400" title={String(r.team_id || r.agent_id || '')}>
+                      {r.scope === 'team' ? r.team_id || '—' : r.scope === 'agent' ? r.agent_id || '—' : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-400">{r.masked_value}</td>
+                    <td className="px-4 py-3 text-xs text-slate-500">{formatTs(r.updated_at)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        className="rounded-md border border-red-500/25 bg-red-950/30 px-2.5 py-1 text-xs font-medium text-red-300 transition hover:border-red-400/40 hover:bg-red-950/50"
+                        onClick={() => {
+                          if (!confirm(`Delete secret ${r.secret_key} (${r.scope})?`)) return
+                          void deleteDevtoolsSecret(r.id)
+                            .then(() => load())
+                            .catch((e) => setError(e instanceof Error ? e.message : 'Delete failed'))
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <p className="mt-4 text-xs text-slate-500">
-        Team IDs are opaque strings stored on agents. Keys must match <span className="font-mono">[A-Z_][A-Z0-9_]*</span>. Values are never shown in full after save.
+      <p className="text-xs leading-relaxed text-slate-500">
+        Team IDs are opaque strings on agents. Values are never shown in full after save.
       </p>
       {modalOpen ? (
         <AddSecretModal
@@ -252,115 +1045,135 @@ function ReposTab({ onGoToSecrets }: { onGoToSecrets: () => void }) {
   )
 
   return (
-    <div>
-      <div className="mb-6 space-y-3 text-sm leading-relaxed text-slate-300">
-        <p>
-          Cloned GitHub workspaces live under{' '}
-          <span className="font-mono text-slate-400">$AGENT_WORKSPACE/repos/&lt;name&gt;/</span>. The{' '}
-          <span className="font-mono">devtools.github-repo</span> tool runs in the toolbox devtools sandbox; HTTPS push needs{' '}
-          <span className="font-mono text-slate-400">GITHUB_TOKEN</span> / <span className="font-mono text-slate-400">GH_TOKEN</span> on the{' '}
-          <strong className="font-normal text-slate-200">toolbox-devtools</strong> service (not only Ghost).
-        </p>
-        <p>
-          Scoped tokens and per-agent secrets are managed under{' '}
-          <button type="button" className={gits.linkCyan} onClick={onGoToSecrets}>
-            Config → Secrets
-          </button>
-          . Use{' '}
-          <Link to="/chat" className={gits.linkCyan}>
-            Chat
-          </Link>{' '}
-          to clone, pull, push, and attach <span className="font-mono text-slate-400">repo_context</span> when the agent has the repo tool enabled.
-        </p>
+    <div className="space-y-6">
+      <div className="relative overflow-hidden rounded-2xl border border-teal-500/25 bg-gradient-to-br from-teal-950/40 via-slate-950/85 to-emerald-950/30 p-6 shadow-[0_0_40px_-12px_rgba(45,212,191,0.18)]">
+        <div className="pointer-events-none absolute -left-10 top-0 h-44 w-44 rounded-full bg-teal-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-10 right-0 h-40 w-40 rounded-full bg-emerald-500/10 blur-3xl" />
+        <div className="relative">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-500/15 px-3 py-1 text-xs font-medium text-teal-200 ring-1 ring-teal-400/30">
+            <FolderGit2 className="h-3.5 w-3.5" aria-hidden />
+            Workspace repos
+          </span>
+          <h2 className="mt-3 text-xl font-semibold tracking-tight text-slate-50">Cloned Git workspaces per agent</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300/90">
+            Repos live under <span className="font-mono text-teal-200/80">repos/&lt;name&gt;/</span> in the agent workspace. HTTPS push needs tokens on{' '}
+            <strong className="font-medium text-slate-200">toolbox-devtools</strong>, not only Ghost.
+          </p>
+          <p className="mt-3 text-sm text-slate-400">
+            Per-agent secrets:{' '}
+            <button type="button" className="font-medium text-cyan-400 underline decoration-dotted underline-offset-2 hover:text-cyan-300" onClick={onGoToSecrets}>
+              Config → Secrets
+            </button>
+            . Clone and push from{' '}
+            <Link to="/chat" className="font-medium text-cyan-400 underline decoration-dotted underline-offset-2 hover:text-cyan-300">
+              Chat
+            </Link>
+            .
+          </p>
+        </div>
       </div>
-      {error ? (
-        <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-950/40 px-4 py-3 text-sm text-amber-100/90">{error}</div>
-      ) : null}
-      <div className="mb-4">
-        <button type="button" className={gits.btnGhost} onClick={() => void load()} disabled={loading}>
+
+      {error ? <div className={gits.configErrBanner}>{error}</div> : null}
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 rounded-lg border border-teal-500/35 bg-slate-950/60 px-3 py-2 text-sm text-teal-100 shadow-sm transition hover:border-teal-400/50 hover:bg-teal-950/30 disabled:opacity-50"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
           Refresh
         </button>
       </div>
-      <div className={`${gits.card} overflow-x-auto`}>
-        <table className="w-full min-w-[640px] border-collapse text-sm text-slate-200">
-          <thead>
-            <tr className={gits.tableHead}>
-              <th className="px-3 py-2 text-left">Agent</th>
-              <th className="px-3 py-2 text-left">Repos</th>
-              <th className="px-3 py-2 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800/80">
-            {loading ? (
-              <tr>
-                <td colSpan={3} className="px-3 py-6 text-center text-slate-500">
-                  Loading…
-                </td>
+
+      <div className={`${gits.card} overflow-hidden p-0`}>
+        <div className="border-b border-teal-500/20 bg-gradient-to-r from-slate-950 via-teal-950/25 to-slate-950 px-4 py-3">
+          <span className={gits.hudLabel}>Agents &amp; clones</span>
+          <p className="mt-0.5 text-xs text-slate-500">Remove deletes the local clone under that agent.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse text-sm text-slate-200">
+            <thead>
+              <tr className="bg-gradient-to-r from-slate-900/95 to-teal-950/35 text-left text-xs font-semibold uppercase tracking-wider text-teal-200/90">
+                <th className="px-4 py-3">Agent</th>
+                <th className="px-4 py-3">Repos</th>
+                <th className="px-4 py-3 text-right">Action</th>
               </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="px-3 py-6 text-center text-slate-500">
-                  No agents.
-                </td>
-              </tr>
-            ) : (
-              rows.map((r) => (
-                <tr key={r.id} className={gits.tableRow}>
-                  <td className="px-3 py-2">
-                    <div className="font-mono text-xs text-cyan-200/80">{r.id}</div>
-                    {r.name ? <div className="text-xs text-slate-500">{r.name}</div> : null}
-                  </td>
-                  <td className="max-w-xl px-3 py-2 text-xs text-slate-400">
-                    {r.err ? (
-                      <span className="text-amber-300/90" title={r.err}>
-                        {r.err.length > 160 ? `${r.err.slice(0, 160)}…` : r.err}
-                      </span>
-                    ) : r.repos.length === 0 ? (
-                      <span className="text-slate-500">None</span>
-                    ) : (
-                      <ul className="space-y-1.5">
-                        {r.repos.map((repo) => {
-                          const busy =
-                            deleting?.agentId === r.id && deleting?.repo === repo.name
-                          return (
-                            <li
-                              key={repo.name}
-                              className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono"
-                            >
-                              <span className="min-w-0 flex-1 truncate text-slate-300" title={repo.name}>
-                                {repo.name}
-                                {repo.branch ? (
-                                  <span className="text-slate-500"> ({repo.branch})</span>
-                                ) : null}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={deleting !== null}
-                                onClick={() => void removeRepo(r.id, repo.name)}
-                                className="shrink-0 text-red-400/90 hover:text-red-300 disabled:opacity-40"
-                              >
-                                {busy ? (
-                                  <Loader2 className="inline h-3.5 w-3.5 animate-spin" aria-label="Deleting" />
-                                ) : (
-                                  'Delete'
-                                )}
-                              </button>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <Link to={`/chat?agent=${encodeURIComponent(r.id)}`} className={gits.linkCyan}>
-                      Open in Chat
-                    </Link>
+            </thead>
+            <tbody className="divide-y divide-slate-800/90">
+              {loading ? (
+                <tr>
+                  <td colSpan={3} className="px-4 py-10 text-center text-slate-500">
+                    <Loader2 className="mx-auto mb-2 h-6 w-6 animate-spin text-teal-500/70" aria-hidden />
+                    Loading workspaces…
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="px-4 py-10 text-center text-slate-500">
+                    No agents yet.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((r) => (
+                  <tr key={r.id} className="transition-colors hover:bg-teal-950/15">
+                    <td className="px-4 py-3 align-top">
+                      <div className="font-mono text-xs text-teal-200/90">{r.id}</div>
+                      {r.name ? <div className="mt-0.5 text-xs text-slate-500">{r.name}</div> : null}
+                    </td>
+                    <td className="max-w-xl px-4 py-3 align-top text-xs text-slate-400">
+                      {r.err ? (
+                        <span className="rounded-md border border-amber-500/25 bg-amber-950/30 px-2 py-1 text-amber-200/90" title={r.err}>
+                          {r.err.length > 160 ? `${r.err.slice(0, 160)}…` : r.err}
+                        </span>
+                      ) : r.repos.length === 0 ? (
+                        <span className="text-slate-500">None</span>
+                      ) : (
+                        <ul className="space-y-2">
+                          {r.repos.map((repo) => {
+                            const busy = deleting?.agentId === r.id && deleting?.repo === repo.name
+                            return (
+                              <li
+                                key={repo.name}
+                                className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-slate-800/80 bg-slate-900/40 px-2 py-1.5 font-mono"
+                              >
+                                <span className="min-w-0 flex-1 truncate text-slate-300" title={repo.name}>
+                                  {repo.name}
+                                  {repo.branch ? <span className="text-slate-500"> ({repo.branch})</span> : null}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={deleting !== null}
+                                  onClick={() => void removeRepo(r.id, repo.name)}
+                                  className="shrink-0 rounded border border-red-500/30 bg-red-950/40 px-2 py-0.5 text-[11px] font-medium text-red-300 hover:border-red-400/45 hover:bg-red-950/60 disabled:opacity-40"
+                                >
+                                  {busy ? (
+                                    <Loader2 className="inline h-3.5 w-3.5 animate-spin" aria-label="Deleting" />
+                                  ) : (
+                                    'Remove'
+                                  )}
+                                </button>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right align-top">
+                      <Link
+                        to={`/chat?agent=${encodeURIComponent(r.id)}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-950/40 px-3 py-1.5 text-xs font-medium text-cyan-200 transition hover:border-cyan-400/50 hover:bg-cyan-950/60"
+                      >
+                        Open in Chat
+                      </Link>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )
@@ -401,9 +1214,12 @@ function AddSecretModal(props: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className={`${gits.card} max-h-[90vh] w-full max-w-lg overflow-y-auto p-6`}>
-        <h2 className="mb-4 text-lg font-semibold text-slate-100">Add / update secret</h2>
-        <div className="space-y-4">
+      <div className={`${gits.card} max-h-[90vh] w-full max-w-lg overflow-hidden`}>
+        <div className="border-b border-violet-500/20 bg-gradient-to-r from-violet-950/50 via-rose-950/30 to-slate-950 px-6 py-4">
+          <h2 className="text-lg font-semibold text-slate-50">Add or update a secret</h2>
+          <p className="mt-1 text-sm text-slate-400">Creates or overwrites a devtools secret for the scope you pick.</p>
+        </div>
+        <div className="space-y-4 overflow-y-auto p-6">
           <label className="block">
             <span className={gits.hudLabel}>Scope</span>
             <select
@@ -471,12 +1287,18 @@ function AddSecretModal(props: {
             />
           </label>
         </div>
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="flex justify-end gap-2 border-t border-cyan-500/15 bg-slate-950/60 px-6 py-4">
           <button type="button" className={gits.btnGhostSm} onClick={props.onClose} disabled={busy}>
             Cancel
           </button>
-          <button type="button" className={gits.btnGhost} onClick={() => void submit()} disabled={busy}>
-            Save
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-lg border border-violet-400/40 bg-gradient-to-r from-violet-600/30 to-rose-600/20 px-4 py-2 text-sm font-semibold text-violet-50 shadow-[0_0_20px_-6px_rgba(139,92,246,0.45)] transition hover:border-violet-300/55 disabled:opacity-50"
+            onClick={() => void submit()}
+            disabled={busy}
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
+            Save secret
           </button>
         </div>
       </div>

@@ -12,14 +12,27 @@ import (
 	"time"
 )
 
+// promptDebugRoot matches where agents write prompt dumps: GHOST_PROMPT_DEBUG_DIR overrides
+// paths.prompt_debug from world config (see cmd/ghost applyEnvOverrides).
+func (s *Server) promptDebugRoot() string {
+	if v := strings.TrimSpace(os.Getenv("GHOST_PROMPT_DEBUG_DIR")); v != "" {
+		return filepath.Clean(v)
+	}
+	if s.cp != nil {
+		if d := s.cp.PromptDebugDir(); d != "" {
+			return filepath.Clean(d)
+		}
+	}
+	return ""
+}
+
 // listPromptDebugFiles handles GET /api/admin/prompts — list newest prompt JSON files (local dir only).
 func (s *Server) listPromptDebugFiles(w http.ResponseWriter, r *http.Request) {
-	root := strings.TrimSpace(os.Getenv("GHOST_PROMPT_DEBUG_DIR"))
+	root := s.promptDebugRoot()
 	if root == "" {
-		writeJSON(w, http.StatusServiceUnavailable, errorResp("GHOST_PROMPT_DEBUG_DIR is not set"))
+		writeJSON(w, http.StatusServiceUnavailable, errorResp("prompt debug disabled (set paths.prompt_debug or GHOST_PROMPT_DEBUG_DIR)"))
 		return
 	}
-	root = filepath.Clean(root)
 	st, err := os.Stat(root)
 	if err != nil || !st.IsDir() {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("prompt debug directory not available"))
@@ -88,12 +101,11 @@ func (s *Server) listPromptDebugFiles(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getPromptDebugFile(w http.ResponseWriter, r *http.Request) {
-	root := strings.TrimSpace(os.Getenv("GHOST_PROMPT_DEBUG_DIR"))
+	root := s.promptDebugRoot()
 	if root == "" {
-		writeJSON(w, http.StatusServiceUnavailable, errorResp("GHOST_PROMPT_DEBUG_DIR is not set"))
+		writeJSON(w, http.StatusServiceUnavailable, errorResp("prompt debug disabled (set paths.prompt_debug or GHOST_PROMPT_DEBUG_DIR)"))
 		return
 	}
-	root = filepath.Clean(root)
 	rel := strings.TrimPrefix(filepath.ToSlash(r.PathValue("path")), "/")
 	if rel == "" || strings.Contains(rel, "..") {
 		writeJSON(w, http.StatusBadRequest, errorResp("invalid path"))
@@ -122,12 +134,11 @@ func (s *Server) getPromptDebugFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) truncatePromptDebugFiles(w http.ResponseWriter, r *http.Request) {
-	root := strings.TrimSpace(os.Getenv("GHOST_PROMPT_DEBUG_DIR"))
+	root := s.promptDebugRoot()
 	if root == "" {
-		writeJSON(w, http.StatusServiceUnavailable, errorResp("GHOST_PROMPT_DEBUG_DIR is not set"))
+		writeJSON(w, http.StatusServiceUnavailable, errorResp("prompt debug disabled (set paths.prompt_debug or GHOST_PROMPT_DEBUG_DIR)"))
 		return
 	}
-	root = filepath.Clean(root)
 	keep, err := strconv.Atoi(r.URL.Query().Get("keep"))
 	if err != nil || keep < 1 || keep > 500 {
 		writeJSON(w, http.StatusBadRequest, errorResp("keep query parameter required (1–500)"))

@@ -120,6 +120,16 @@ export const ghostHttpSpecSections: SpecSection[] = [
     ],
   },
   {
+    title: 'Admin — world',
+    description: 'Config discovery uses `GHOST_CONFIG_DIR` (default `config`; `/app/config` in Docker).',
+    rows: [
+      { method: 'GET', path: '/api/admin/worlds/configs', note: 'List `*.yaml` / `*.yml` in config dir.' },
+      { method: 'GET', path: '/api/admin/worlds/status', note: '`loaded`, `config_file`, `world_name`.' },
+      { method: 'POST', path: '/api/admin/worlds/load', note: 'Body `{ "config": "file.yaml" }` under config dir.' },
+      { method: 'POST', path: '/api/admin/worlds/unload' },
+    ],
+  },
+  {
     title: 'Admin — prompt debug',
     description: 'Backed by `GHOST_PROMPT_DEBUG_DIR` on the Ghost process.',
     rows: [

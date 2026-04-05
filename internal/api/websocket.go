@@ -98,6 +98,12 @@ func (s *Server) websocketHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if !s.cp.WorldLoaded() {
+		w.Header().Set("X-Ghost-World-Loaded", "0")
+		writeJSON(w, http.StatusServiceUnavailable, worldNotLoadedResp())
+		return
+	}
+
 	a, ok := s.cp.GetAgent(id)
 	if !ok {
 		if !s.cp.RestoreAgent(r.Context(), id) {

@@ -445,3 +445,69 @@ shared_chat:
 		t.Errorf("Members = %v", s.Members)
 	}
 }
+
+func TestApplyWorldIDStoragePaths(t *testing.T) {
+	t.Run("derives mnt paths", func(t *testing.T) {
+		t.Setenv("GHOST_DATA_DIR", "")
+		t.Setenv("WORKSPACE_DIR", "")
+		t.Setenv("GHOST_PROMPT_DEBUG_DIR", "")
+		cfg := config.DefaultWorldCfg()
+		cfg.WorldID = "world0"
+		config.ApplyWorldIDStoragePaths(&cfg)
+		if got, want := cfg.Paths.Data, filepath.Join("/mnt/data", "world0"); got != want {
+			t.Errorf("Paths.Data = %q, want %q", got, want)
+		}
+		if got, want := cfg.Paths.Workspace, filepath.Join("/mnt/workspace", "world0"); got != want {
+			t.Errorf("Paths.Workspace = %q, want %q", got, want)
+		}
+		if got, want := cfg.Paths.PromptDebug, filepath.Join("/mnt/prompt_debug", "world0"); got != want {
+			t.Errorf("Paths.PromptDebug = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("no world_id", func(t *testing.T) {
+		t.Setenv("GHOST_DATA_DIR", "")
+		t.Setenv("WORKSPACE_DIR", "")
+		t.Setenv("GHOST_PROMPT_DEBUG_DIR", "")
+		cfg := config.DefaultWorldCfg()
+		orig := cfg.Paths.Data
+		config.ApplyWorldIDStoragePaths(&cfg)
+		if cfg.Paths.Data != orig {
+			t.Errorf("Paths.Data changed without world_id: %q", cfg.Paths.Data)
+		}
+	})
+
+	t.Run("env overrides", func(t *testing.T) {
+		t.Setenv("GHOST_DATA_DIR", "/custom/data")
+		t.Setenv("WORKSPACE_DIR", "")
+		t.Setenv("GHOST_PROMPT_DEBUG_DIR", "")
+		cfg := config.DefaultWorldCfg()
+		cfg.WorldID = "world0"
+		cfg.Paths.Data = "/custom/data" // as after applyEnvOverrides
+		config.ApplyWorldIDStoragePaths(&cfg)
+		if cfg.Paths.Data != "/custom/data" {
+			t.Errorf("Paths.Data = %q, want /custom/data (must not be replaced from world_id)", cfg.Paths.Data)
+		}
+	})
+}
+
+func TestArtifactReposDirFromConfig(t *testing.T) {
+	t.Run("from world_id", func(t *testing.T) {
+		t.Setenv("ARTIFACT_REPOS_DIR", "")
+		cfg := config.DefaultWorldCfg()
+		cfg.WorldID = "world0"
+		want := filepath.Join("/mnt/repos", "world0")
+		if got := config.ArtifactReposDirFromConfig(&cfg); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("env wins", func(t *testing.T) {
+		t.Setenv("ARTIFACT_REPOS_DIR", "/mnt/repos/other")
+		cfg := config.DefaultWorldCfg()
+		cfg.WorldID = "world0"
+		if got := config.ArtifactReposDirFromConfig(&cfg); got != "/mnt/repos/other" {
+			t.Errorf("got %q", got)
+		}
+	})
+}

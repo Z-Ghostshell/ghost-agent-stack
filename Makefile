@@ -1,4 +1,4 @@
-.PHONY: help build run test test-cover test-e2e test-tool skill-test loop-test clean up up-devtools build-devtools-bizs up-dashboard down logs lint fmt shell _gcp-token _gcp-token-file
+.PHONY: help build run test test-cover test-e2e test-tool skill-test loop-test clean up up-devtools up-dashboard down logs shell lint fmt
 .DEFAULT_GOAL := help
 
 BINARY_NAME=ghost
@@ -15,18 +15,14 @@ GOFLAGS=-trimpath
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 LDFLAGS=-ldflags "-s -w -X main.version=$(VERSION)"
 
-# Docker Compose: when WORLD is unset, use WORLD_COMPOSE_DEFAULT (docker-compose.<name>.yml).
-WORLD_COMPOSE_DEFAULT ?= world9
-# Stack whose compose file builds devtools-bizs (needs gcloud token for docker --secret). Override if you add another GCP stack.
-WORLD_COMPOSE_GCP ?= world9
-WORLD_EFFECTIVE := $(or $(WORLD),$(WORLD_COMPOSE_DEFAULT))
-DC = docker compose -f docker/docker-compose.$(WORLD_EFFECTIVE).yml
+# Local dev: docker/docker-compose.yml (idle Ghost + Postgres + dashboard + toolbox-devtools; no WORLD= selector).
+DC := docker compose -f docker/docker-compose.yml
 
 # Vite dev (`make up-dashboard`). Docker dashboard container publishes :5173; avoid clashing.
 DASHBOARD_DEV_PORT ?= 5174
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 build: ## Build all binaries (ghost, ghostctl, tool-cli, skill-cli, loop-cli, artifact-cli, artifact-server)
 	$(GO) build $(GOFLAGS) $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/ghost
@@ -98,40 +94,24 @@ fmt: ## Format code (go fmt + goimports)
 clean: ## Remove build artifacts
 	rm -rf $(BUILD_DIR)
 
-# WORLD_COMPOSE_GCP stack uses devtools-bizs (gis-devtools-base + GCP token for pip). Other stacks use plain devtools only.
-ifeq ($(filter $(WORLD_EFFECTIVE),$(WORLD_COMPOSE_GCP)),$(WORLD_COMPOSE_GCP))
-up: _gcp-token ## Start stack (GCP stack: ghost + artifact + toolbox-devtools-bizs; dashboard: make up-dashboard). Other WORLD= includes dashboard in compose where defined.
-	$(DC) build devtools-base && $(DC) up --build
-
-up-devtools: _gcp-token ## Start only the devtools toolbox container
-	$(DC) build devtools-base && $(DC) up --build -d toolbox-devtools
-else
-up: ## Start stack (WORLD not WORLD_COMPOSE_GCP): ghost + postgres + dashboard (:5173) + devtools where defined.
+up: ## Start local stack (docker/docker-compose.yml): ghost-db, ghost, dashboard, toolbox-devtools
 	$(DC) up --build
 
-up-devtools: ## Start only the devtools toolbox container
+up-devtools: ## Start only toolbox-devtools (local compose)
 	$(DC) up --build -d toolbox-devtools
-endif
 
 up-dashboard: ## Run GIS dashboard (Vite dev on :5174; Docker dashboard uses :5173). DASHBOARD_DEV_PORT=…
-	cd dashboard && npm run dev -- --port $(DASHBOARD_DEV_PORT)
+	cd dashboard && npm install && npm run dev -- --port $(DASHBOARD_DEV_PORT)
 
-# Only the GCP compose stack needs /tmp/gcp_token before compose build; no-op otherwise.
-ifeq ($(filter $(WORLD_EFFECTIVE),$(WORLD_COMPOSE_GCP)),$(WORLD_COMPOSE_GCP))
-_gcp-token: _gcp-token-file
-else
-_gcp-token:
-	@:
-endif
-
-_gcp-token-file:
-	@gcloud auth print-access-token > /tmp/gcp_token
-
-down: ## Stop containers (use same WORLD= as up)
+down: ## Stop local stack (docker/docker-compose.yml)
 	$(DC) down
 
-logs: ## Tail container logs
+logs: ## Tail local stack logs
 	$(DC) logs -f
 
-shell: ## Exec into a running container (SVC=ghost|toolbox-devtools; WORLD= same as up)
+shell: ## Exec into a local container (SVC=ghost|toolbox-devtools)
 	$(DC) exec $(or $(SVC),ghost) bash
+
+ifneq ($(wildcard makefiles/world9.mk),)
+include makefiles/world9.mk
+endif

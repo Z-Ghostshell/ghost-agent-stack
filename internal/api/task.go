@@ -12,6 +12,9 @@ import (
 )
 
 func (s *Server) taskBriefing(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	agentID := r.PathValue("agent_id")
 	text, err := s.cp.TaskBriefing(r.Context(), agentID)
 	if err != nil {
@@ -95,6 +98,9 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ts := s.cp.TaskStore()
 	if ts == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("task store not available"))
@@ -142,6 +148,9 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ts := s.cp.TaskStore()
 	if ts == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("task store not available"))
@@ -162,6 +171,9 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ts := s.cp.TaskStore()
 	if ts == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("task store not available"))
@@ -226,6 +238,9 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getTaskTemplate(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	name := r.PathValue("name")
 	cat := s.cp.TaskCatalog()
 	if cat == nil {
@@ -251,6 +266,9 @@ func (s *Server) getTaskTemplate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) fillIntake(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ts := s.cp.TaskStore()
 	if ts == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("task store not available"))
@@ -319,6 +337,9 @@ func (s *Server) fillIntake(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ts := s.cp.TaskStore()
 	if ts == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("task store not available"))

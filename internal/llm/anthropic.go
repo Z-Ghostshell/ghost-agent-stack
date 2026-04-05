@@ -9,22 +9,39 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Z-Ghostshell/ghost/pkg/types"
 )
 
-const anthropicAPIURL = "https://api.anthropic.com/v1/messages"
+const defaultAnthropicMessagesURL = "https://api.anthropic.com/v1/messages"
+
+// AnthropicMessagesURL returns the Messages API endpoint URL.
+// If ANTHROPIC_BASE_URL is set (API origin or prefix), builds /v1/messages under it, or /messages if the base already ends with /v1.
+// If the value already ends with /messages, it is returned as-is (full URL override).
+func AnthropicMessagesURL() string {
+	base := strings.TrimSpace(os.Getenv("ANTHROPIC_BASE_URL"))
+	if base == "" {
+		return defaultAnthropicMessagesURL
+	}
+	b := strings.TrimRight(base, "/")
+	if strings.HasSuffix(b, "/messages") {
+		return b
+	}
+	if strings.HasSuffix(b, "/v1") {
+		return b + "/messages"
+	}
+	return b + "/v1/messages"
+}
 
 type AnthropicProvider struct {
-	apiKey string
 	model  string
 	client *http.Client
 }
 
 func NewAnthropicProvider(model string) *AnthropicProvider {
 	return &AnthropicProvider{
-		apiKey: os.Getenv("ANTHROPIC_API_KEY"),
 		model:  model,
 		client: &http.Client{Timeout: 120 * time.Second},
 	}
@@ -48,12 +65,12 @@ func (p *AnthropicProvider) Chat(ctx context.Context, req *types.ChatRequest) (*
 
 	model := p.effectiveModel(req)
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, anthropicAPIURL, bytes.NewReader(jsonBody))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, AnthropicMessagesURL(), bytes.NewReader(jsonBody))
 	if err != nil {
 		return nil, &LLMError{Provider: "anthropic", Model: model, Kind: ErrKindUnknown, Message: "create request failed", Cause: err}
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("x-api-key", p.apiKey)
+	httpReq.Header.Set("x-api-key", os.Getenv("ANTHROPIC_API_KEY"))
 	httpReq.Header.Set("anthropic-version", "2023-06-01")
 
 	start := time.Now()
@@ -105,12 +122,12 @@ func (p *AnthropicProvider) StreamChat(ctx context.Context, req *types.ChatReque
 
 	model := p.effectiveModel(req)
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, anthropicAPIURL, bytes.NewReader(jsonBody))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, AnthropicMessagesURL(), bytes.NewReader(jsonBody))
 	if err != nil {
 		return nil, &LLMError{Provider: "anthropic", Model: model, Kind: ErrKindUnknown, Message: "create request failed", Cause: err}
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("x-api-key", p.apiKey)
+	httpReq.Header.Set("x-api-key", os.Getenv("ANTHROPIC_API_KEY"))
 	httpReq.Header.Set("anthropic-version", "2023-06-01")
 
 	start := time.Now()

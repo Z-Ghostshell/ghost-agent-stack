@@ -13,6 +13,9 @@ import (
 )
 
 func (s *Server) createSchedule(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ss := s.cp.ScheduleStore()
 	if ss == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("schedule store not available"))
@@ -105,6 +108,9 @@ func (s *Server) createSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listSchedules(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ss := s.cp.ScheduleStore()
 	if ss == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("schedule store not available"))
@@ -134,6 +140,9 @@ func (s *Server) listSchedules(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ss := s.cp.ScheduleStore()
 	if ss == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("schedule store not available"))
@@ -154,6 +163,9 @@ func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cancelSchedule(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	ss := s.cp.ScheduleStore()
 	if ss == nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorResp("schedule store not available"))

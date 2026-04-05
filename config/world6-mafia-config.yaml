@@ -1,6 +1,7 @@
 # world6 Mafia: player agent ids are always town-1..town-8 (neutral public labels).
 # Roles are assigned only at match start via moderator knowledge — not in this file.
 world: world6-Mafia-Town
+world_id: world6
 
 agents:
   - id: moderator

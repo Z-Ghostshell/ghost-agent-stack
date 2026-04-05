@@ -77,7 +77,7 @@ Per-request `env` from Ghost (via `RemoteExecutor`) is merged as well; Ghost sen
 
 ### Docker Compose
 
-For stacks like `docker/docker-compose.world0.yml`, the **`toolbox-devtools`** service must receive the token. The **`ghost`** service does not need `GITHUB_TOKEN` for `devtools.github-repo` itself.
+For the local stack (`docker/docker-compose.yml`), the **`toolbox-devtools`** service must receive the token. The **`ghost`** service does not need `GITHUB_TOKEN` for `devtools.github-repo` itself.
 
 **Important:** Do not set `GITHUB_TOKEN=${GITHUB_TOKEN:-}` in Compose `environment:` if you rely on `env_file` (e.g. `docker/.env.ghost`). Compose interpolates `${…}` from the **host** when parsing the file; an empty host value overrides variables loaded from `env_file` and can **clear** tokens. Prefer defining `GITHUB_TOKEN` / `GH_TOKEN` only in `env_file`, or use host export without empty overrides.
 
@@ -163,4 +163,4 @@ Ghost formats a line like `[Repo context: my-repo (main) at $AGENT_WORKSPACE/rep
 | WS hint | `internal/api/websocket.go` |
 | Types | `pkg/types/types.go` (`RepoContext`) |
 | Dashboard | `dashboard/src/features/repos/*` |
-| Local stack | `docker/docker-compose.world0.yml` (`toolbox-devtools`) |
+| Local stack | `docker/docker-compose.yml` (`toolbox-devtools`; optional `GHOST_CONFIG` in `.env.ghost` for boot-time world) |

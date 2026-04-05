@@ -12,6 +12,9 @@ import (
 // channelWebSocket handles GET /ws/channels/{name} -- read-only WebSocket
 // that streams all messages from a shared channel with sender attribution.
 func (s *Server) channelWebSocket(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorld(w) {
+		return
+	}
 	name := chat.NormalizeChannelName(r.PathValue("name"))
 	if name == "" {
 		http.Error(w, "channel name required", http.StatusBadRequest)

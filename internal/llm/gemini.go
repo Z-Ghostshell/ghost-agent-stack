@@ -9,22 +9,33 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Z-Ghostshell/ghost/pkg/types"
 )
 
-const geminiAPIBase = "https://generativelanguage.googleapis.com/v1beta/models"
+const defaultGeminiModelsBaseURL = "https://generativelanguage.googleapis.com/v1beta/models"
+
+// GeminiModelsBaseURL returns the REST prefix before /{model}:generateContent (Generative Language API).
+// Precedence: GEMINI_API_BASE (full models path prefix), else GEMINI_BASE_URL with /v1beta/models appended, else the public Google default.
+func GeminiModelsBaseURL() string {
+	if api := strings.TrimSpace(os.Getenv("GEMINI_API_BASE")); api != "" {
+		return strings.TrimRight(api, "/")
+	}
+	if base := strings.TrimSpace(os.Getenv("GEMINI_BASE_URL")); base != "" {
+		return strings.TrimRight(base, "/") + "/v1beta/models"
+	}
+	return defaultGeminiModelsBaseURL
+}
 
 type GeminiProvider struct {
-	apiKey string
 	model  string
 	client *http.Client
 }
 
 func NewGeminiProvider(model string) *GeminiProvider {
 	return &GeminiProvider{
-		apiKey: os.Getenv("GOOGLE_API_KEY"),
 		model:  model,
 		client: &http.Client{Timeout: 120 * time.Second},
 	}
@@ -47,7 +58,7 @@ func (p *GeminiProvider) Chat(ctx context.Context, req *types.ChatRequest) (*typ
 	}
 
 	model := p.effectiveModel(req)
-	reqURL := fmt.Sprintf("%s/%s:generateContent?key=%s", geminiAPIBase, model, p.apiKey)
+	reqURL := fmt.Sprintf("%s/%s:generateContent?key=%s", GeminiModelsBaseURL(), model, os.Getenv("GOOGLE_API_KEY"))
 
 	slog.Debug("gemini: sending request", "model", model, "body_bytes", len(jsonBody))
 
@@ -107,7 +118,7 @@ func (p *GeminiProvider) StreamChat(ctx context.Context, req *types.ChatRequest)
 	}
 
 	model := p.effectiveModel(req)
-	reqURL := fmt.Sprintf("%s/%s:streamGenerateContent?key=%s&alt=sse", geminiAPIBase, model, p.apiKey)
+	reqURL := fmt.Sprintf("%s/%s:streamGenerateContent?key=%s&alt=sse", GeminiModelsBaseURL(), model, os.Getenv("GOOGLE_API_KEY"))
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, reqURL, bytes.NewReader(jsonBody))
 	if err != nil {

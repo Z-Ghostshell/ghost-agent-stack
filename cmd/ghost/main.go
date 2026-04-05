@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -18,24 +19,42 @@ import (
 	"github.com/Z-Ghostshell/ghost/internal/control"
 	"github.com/Z-Ghostshell/ghost/internal/events"
 	ghostotel "github.com/Z-Ghostshell/ghost/internal/otel"
-	"github.com/Z-Ghostshell/ghost/internal/scheduler"
 	"github.com/Z-Ghostshell/ghost/internal/store/pgstore"
 )
 
 var version = "dev"
 
 func main() {
-	configPath := flag.String("config", envOr("GHOST_CONFIG", "config/world-config.yaml"), "path to world-config.yaml")
+	worldConfig := flag.String("world-config", "", "path to world YAML (optional; idle if unset and GHOST_CONFIG empty)")
+	legacyConfig := flag.String("config", "", "deprecated: alias for --world-config")
 	flag.Parse()
 
-	cfg, err := config.LoadWorldCfg(*configPath)
-	if err != nil {
-		// Not fatal — fall back to defaults so the binary works without a config file
-		slog.Warn("failed to load config, using defaults", "path", *configPath, "error", err)
-		cfg = config.DefaultWorldCfg()
+	configPath := strings.TrimSpace(*worldConfig)
+	if *legacyConfig != "" {
+		if configPath != "" {
+			slog.Error("cannot use both --world-config and --config")
+			os.Exit(1)
+		}
+		configPath = strings.TrimSpace(*legacyConfig)
+	}
+	if configPath == "" {
+		configPath = strings.TrimSpace(os.Getenv("GHOST_CONFIG"))
 	}
 
-	applyEnvOverrides(&cfg)
+	var cfg config.WorldCfg
+	if configPath == "" {
+		cfg = config.IdleWorldCfg()
+	} else {
+		var err error
+		cfg, err = config.LoadWorldCfg(configPath)
+		if err != nil {
+			slog.Error("failed to load world config", "path", configPath, "error", err)
+			os.Exit(1)
+		}
+	}
+
+	config.ApplyEnvOverrides(&cfg)
+	config.ApplyWorldIDStoragePaths(&cfg)
 
 	level := parseLogLevel(cfg.Server.LogLevel)
 
@@ -50,11 +69,18 @@ func main() {
 	defer logShutdown()
 	slog.SetDefault(logger)
 
+	logCfgPath := configPath
+	if logCfgPath == "" {
+		logCfgPath = "(idle)"
+	}
 	slog.Info("starting ghost",
 		"version", version,
-		"config", *configPath,
+		"config", logCfgPath,
 		"world", cfg.World,
+		"world_id", cfg.WorldID,
 		"addr", cfg.Server.Addr,
+		"data_dir", cfg.Paths.Data,
+		"workspace", cfg.Paths.Workspace,
 	)
 
 	otelShutdown, err := ghostotel.Init(ctx, version)
@@ -70,49 +96,35 @@ func main() {
 		}
 	}()
 
-	var pgStore *pgstore.Store
-	if dbURL := os.Getenv("DATABASE_URL"); dbURL != "" {
-		pgStore, err = pgstore.New(ctx, dbURL)
-		if err != nil {
-			slog.Error("failed to connect to database, falling back to file storage", "error", err)
-		} else {
-			if err := pgStore.Migrate(ctx); err != nil {
-				slog.Error("database migration failed", "error", err)
-				pgStore.Close()
-				pgStore = nil
-			} else {
-				slog.Info("database connected and migrated")
-				defer pgStore.Close()
-			}
-		}
+	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if dbURL == "" {
+		slog.Error("DATABASE_URL is required: PostgreSQL is mandatory (file-only / DB-less mode is removed)")
+		os.Exit(1)
+	}
+	pgStore, err := pgstore.New(ctx, dbURL)
+	if err != nil {
+		slog.Error("failed to connect to database", "error", err)
+		os.Exit(1)
+	}
+	if err := pgStore.Migrate(ctx); err != nil {
+		slog.Error("database migration failed", "error", err)
+		pgStore.Close()
+		os.Exit(1)
+	}
+	slog.Info("database connected and migrated")
+	defer pgStore.Close()
+
+	if err := control.ApplyGlobalGhostEnvOverlay(ctx, pgStore.DevtoolsSecrets, os.Getenv("SESSION_SECRET")); err != nil {
+		slog.Warn("ghost process env overlay failed", "error", err)
 	}
 
-	cp, err := control.New(ctx, control.Config{
-		DataDir:               cfg.Paths.Data,
-		WorkspaceDir:          cfg.Paths.Workspace,
-		AgentsDir:             cfg.Paths.Agents,
-		SkillsDir:             cfg.Paths.Skills,
-		SkillsExtra:           cfg.Paths.SkillsExtra,
-		TasksDir:              cfg.Paths.Tasks,
-		WorldsDir:             cfg.Paths.Worlds,
-		SnippetsDir:           cfg.Paths.Snippets,
-		BasesDir:              cfg.Paths.Bases,
-		World:                 cfg.World,
-		Agents:                cfg.Agents,
-		Toolboxes:             cfg.Toolboxes,
-		WorldState:            cfg.WorldState,
-		Syscalls:              cfg.Syscalls,
-		ToolCosts:             cfg.ToolCosts,
-		ToolPrivileges:        cfg.ToolPrivileges,
-		CLIPolicy:             cfg.CLIPolicy,
-		SharedChat:            cfg.SharedChat,
-		ArtifactReposDir:      os.Getenv("ARTIFACT_REPOS_DIR"),
-		PGStore:               pgStore,
-		PromptDebugDir:        cfg.Paths.PromptDebug,
-		SharedDirs:            parseSharedDirs(os.Getenv("WORKSPACE_SHARED_DIRS")),
-		RequireRemoteDevtools: os.Getenv("REQUIRE_REMOTE_DEVTOOLS") == "true",
-		SecretsMasterKey:      os.Getenv("SESSION_SECRET"),
-	})
+	cp, err := control.New(ctx, control.ConfigFromWorldCfg(
+		&cfg,
+		pgStore,
+		parseSharedDirs(os.Getenv("WORKSPACE_SHARED_DIRS")),
+		os.Getenv("REQUIRE_REMOTE_DEVTOOLS") == "true",
+		os.Getenv("SESSION_SECRET"),
+	))
 	if err != nil {
 		slog.Error("failed to initialize control plane", "error", err)
 		os.Exit(1)
@@ -174,8 +186,9 @@ func main() {
 		slog.Info("GIS admin CORS origins configured", "count", len(adminGW.CORSOrigins))
 	}
 	srv := api.NewServer(cfg.Server.Addr, cp, shutdownTimeout, sessionCfg, adminGW)
+	srv.SetBaseContext(ctx)
 
-	if cfg.Channels.Slack.Enabled {
+	if cfg.Channels.Slack.Enabled && cfg.World != "" && cfg.Paths.Worlds != "" {
 		botToken := os.Getenv("SLACK_API_KEY")
 		appToken := os.Getenv("SLACK_BOT_APP_TOKEN")
 		if botToken == "" || appToken == "" {
@@ -191,30 +204,30 @@ func main() {
 		}
 	}
 
-	// Start HTTP/WebSocket API before world boot so /healthz and dashboards work while
-	// CreateAgent / BootWorld are still running (boot can block for a long time).
 	serverDone := make(chan error, 1)
 	go func() {
 		serverDone <- srv.Run(ctx)
 	}()
 
-	if err := cp.BootWorld(); err != nil {
-		cancel()
-		slog.Error("failed to boot world", "error", err)
-		os.Exit(1)
-	}
+	bootWorld := cfg.World != "" && cfg.Paths.Worlds != ""
+	if bootWorld {
+		if err := cp.BootWorld(); err != nil {
+			cancel()
+			slog.Error("failed to boot world", "error", err)
+			os.Exit(1)
+		}
 
-	if err := cp.BootFromStore(ctx); err != nil {
-		slog.Error("failed to restore agents from store", "error", err)
-	}
+		if err := cp.BootFromStore(ctx); err != nil {
+			slog.Error("failed to restore agents from store", "error", err)
+		}
 
-	if ss := cp.ScheduleStore(); ss != nil {
-		sched := scheduler.New(ss, cp, cp.EventEmitter(), 5*time.Second)
-		go func() {
-			if err := sched.Run(ctx); err != nil {
-				slog.Error("scheduler exited with error", "error", err)
-			}
-		}()
+		cp.StartScheduler(ctx)
+
+		rel := ""
+		if configPath != "" {
+			rel = filepath.Base(configPath)
+		}
+		cp.MarkWorldRuntimeAfterBoot(rel, cfg.World)
 	}
 
 	if err := <-serverDone; err != nil {
@@ -223,47 +236,6 @@ func main() {
 	}
 
 	slog.Info("ghost shut down cleanly")
-}
-
-// applyEnvOverrides lets environment variables override config file values.
-func applyEnvOverrides(cfg *config.WorldCfg) {
-	if v := os.Getenv("GHOST_ADDR"); v != "" {
-		cfg.Server.Addr = v
-	}
-	if v := os.Getenv("GHOST_LOG_LEVEL"); v != "" {
-		cfg.Server.LogLevel = v
-	}
-	if v := os.Getenv("GHOST_WORLD"); v != "" {
-		cfg.World = v
-	}
-	if v := os.Getenv("GHOST_DATA_DIR"); v != "" {
-		cfg.Paths.Data = v
-	}
-	if v := os.Getenv("WORKSPACE_DIR"); v != "" {
-		cfg.Paths.Workspace = v
-	}
-	if v := os.Getenv("GHOST_AGENTS_DIR"); v != "" {
-		cfg.Paths.Agents = v
-	}
-	if v := os.Getenv("GHOST_SKILLS_DIR"); v != "" {
-		cfg.Paths.Skills = v
-	}
-	if v := os.Getenv("GHOST_WORLDS_DIR"); v != "" {
-		cfg.Paths.Worlds = v
-	}
-	if v := os.Getenv("GHOST_PROMPT_DEBUG_DIR"); v != "" {
-		cfg.Paths.PromptDebug = v
-	}
-	if v := os.Getenv("SLACK_AGENT_ID"); v != "" {
-		cfg.Channels.Slack.AgentID = v
-	}
-}
-
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
 }
 
 func parseLogLevel(s string) slog.Level {
@@ -280,7 +252,6 @@ func parseLogLevel(s string) slog.Level {
 }
 
 // parseSharedDirs parses a comma-separated list of "name:path" pairs into a map.
-// Example: "sites-template:/mnt/shared/sites-template,prompts:/mnt/shared/prompts"
 func parseSharedDirs(raw string) map[string]string {
 	if raw == "" {
 		return nil

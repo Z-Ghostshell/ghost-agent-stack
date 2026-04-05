@@ -14,7 +14,7 @@ An agent engine in Go: many AI agents on a single host, each with personality, p
 | [`internal/`](internal/) | Core packages (agent loop, control plane, sandbox, tools, LLM, scheduler, …) |
 | [`architect/`](architect/) | Worlds, archetypes, skills, snippets, and related markdown assets |
 | [`dashboard/`](dashboard/) | Vite + React UI (optional) |
-| [`docker/`](docker/) | Compose files for local stacks (select with `WORLD`, e.g. `world0`, `world9`) |
+| [`docker/`](docker/) | Compose for local stack (`make up`); optional per-world compose files under the same directory |
 | [`docs/`](docs/) | Design and deep-dive documentation |
 
 ## Documentation
@@ -48,15 +48,13 @@ CI runs `go build ./...` and `go test ./... -race` — see [`.github/workflows/t
 
 ## Run locally (optional)
 
-**Docker Compose** — Examples:
+**Docker Compose** — `make up` is enough to bring up the local stack (Postgres, Ghost, dashboard, toolbox devtools). Ghost starts **idle** until you load a world; use **dynamic world loading** from the dashboard or `POST /api/admin/worlds/load` (see [`docs/world-loader.md`](docs/world-loader.md)). Optionally set `GHOST_CONFIG=/app/config/<file>.yaml` in [`docker/env.ghost`](docker/env.ghost) if you want a world YAML at boot.
 
-```sh
-make up WORLD=world0   # Standalone Complex (single-operator sandbox)
-make up WORLD=world6   # Mafia Town (multi-agent game world)
-# Other stacks: WORLD=world1|world9|… — see the Makefile and docker/
-```
+**Setup** — Copy or edit [`docker/env.ghost`](docker/env.ghost): uncomment and set any variables you need (admin key, optional API keys, URLs, etc.). Values there are boot-time defaults; secrets you save in **Dashboard → Config** are stored in PostgreSQL and **override** matching environment variables in the Ghost process when both are set.
 
-This starts the Ghost control plane **and the dashboard** (web UI) together. Some stacks need extra setup (for example GCP token or world-specific devtools). See comments in the [`Makefile`](Makefile) and compose files under [`docker/`](docker/).
+**Example worlds** — The bundled YAMLs [`config/world0-standalone-complex.yaml`](config/world0-standalone-complex.yaml), [`config/world1-tachikoma-config.yaml`](config/world1-tachikoma-config.yaml), and [`config/world6-mafia-config.yaml`](config/world6-mafia-config.yaml) (world0, world1, world6) point at archetypes under [`architect/worlds/`](architect/worlds/) that default to **OpenAI** with **`gpt-5.4-mini`** in each agent’s `config.md`. Set **`OPENAI_API_KEY`** (env or dashboard) before running those worlds.
+
+See the [`Makefile`](Makefile) and [`docker/`](docker/) for other targets and compose variants.
 
 ## License
 
