@@ -13,6 +13,133 @@
   animation: fade-in 0.35s ease-out;
 }
 
+/* World loader: draw attention when Ghost is idle (no world loaded) */
+@keyframes world-idle-glow {
+  0%,
+  100% {
+    border-color: rgba(34, 211, 238, 0.35);
+    box-shadow:
+      0 0 0 1px rgba(34, 211, 238, 0.2),
+      0 0 12px rgba(34, 211, 238, 0.08),
+      inset 0 0 20px rgba(34, 211, 238, 0.03);
+  }
+  18% {
+    border-color: rgba(250, 204, 21, 0.55);
+    box-shadow:
+      0 0 0 2px rgba(250, 204, 21, 0.45),
+      0 0 28px rgba(250, 204, 21, 0.35),
+      0 0 48px rgba(34, 211, 238, 0.25),
+      inset 0 0 28px rgba(250, 204, 21, 0.08);
+  }
+  36% {
+    border-color: rgba(34, 211, 238, 0.55);
+    box-shadow:
+      0 0 0 1px rgba(34, 211, 238, 0.5),
+      0 0 18px rgba(34, 211, 238, 0.2);
+  }
+  52% {
+    border-color: rgba(34, 211, 238, 0.25);
+    box-shadow:
+      0 0 0 1px rgba(34, 211, 238, 0.15),
+      0 0 10px rgba(34, 211, 238, 0.06);
+  }
+  68% {
+    border-color: rgba(34, 211, 238, 0.75);
+    box-shadow:
+      0 0 0 2px rgba(34, 211, 238, 0.55),
+      0 0 32px rgba(34, 211, 238, 0.45),
+      0 0 56px rgba(6, 182, 212, 0.2);
+  }
+  84% {
+    border-color: rgba(34, 211, 238, 0.4);
+    box-shadow:
+      0 0 0 1px rgba(34, 211, 238, 0.35),
+      0 0 20px rgba(34, 211, 238, 0.22);
+  }
+}
+
+@keyframes world-idle-shimmer {
+  0%,
+  100% {
+    opacity: 0.88;
+    filter: brightness(1);
+  }
+  18%,
+  68% {
+    opacity: 1;
+    filter: brightness(1.15);
+  }
+  52% {
+    opacity: 0.92;
+    filter: brightness(0.97);
+  }
+}
+
+@keyframes world-idle-text-pulse {
+  0%,
+  100% {
+    text-shadow:
+      0 0 6px rgba(34, 211, 238, 0.35),
+      0 0 12px rgba(34, 211, 238, 0.15);
+  }
+  18% {
+    text-shadow:
+      0 0 10px rgba(250, 204, 21, 0.6),
+      0 0 22px rgba(34, 211, 238, 0.45);
+  }
+  68% {
+    text-shadow:
+      0 0 14px rgba(34, 211, 238, 0.65),
+      0 0 24px rgba(6, 182, 212, 0.35);
+  }
+}
+
+.world-loader-idle-attention {
+  animation: world-idle-glow 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite,
+    world-idle-shimmer 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.world-loader-idle-text {
+  animation: world-idle-text-pulse 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes world-idle-hint-pulse {
+  0%,
+  100% {
+    border-color: rgba(245, 158, 11, 0.28);
+    box-shadow: inset 0 0 0 0 rgba(250, 204, 21, 0);
+  }
+  18%,
+  68% {
+    border-color: rgba(251, 191, 36, 0.65);
+    box-shadow: inset 0 0 12px rgba(250, 204, 21, 0.12);
+  }
+  52% {
+    border-color: rgba(245, 158, 11, 0.2);
+  }
+}
+
+.world-loader-idle-hint {
+  animation: world-idle-hint-pulse 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .world-loader-idle-attention,
+  .world-loader-idle-text,
+  .world-loader-idle-hint {
+    animation: none;
+  }
+
+  .world-loader-idle-attention {
+    border-color: rgba(34, 211, 238, 0.55);
+    box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.4);
+  }
+
+  .world-loader-idle-hint {
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+}
+
 html {
   color-scheme: dark;
 }

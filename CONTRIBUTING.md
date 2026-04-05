@@ -1,38 +1,42 @@
-# Contributing to Ghost in the Shell (GitS)
+# Contributing
 
-Thank you for your interest in improving this project. This document describes how we work and what we expect from contributions.
+Thank you for helping improve Ghost in the Shell. Use [issues](https://github.com/Z-Ghostshell/ghost/issues) and pull requests against this repository. Broader questions and coordination: [ghost.bizs.app/contribute.html](https://ghost.bizs.app/contribute.html).
 
-## Ground rules
+## Repository layout
 
-- **Code is the source of truth.** If documentation or tests disagree with behavior, fix the docs/tests to match the code (or fix a genuine bug in code). See the project’s development notes in `.cursor/rules/development.mdc` when present.
-- **Keep changes focused.** Prefer a small, reviewable pull request that solves one problem over a large refactor that mixes concerns.
-- **Match existing style.** Follow patterns, naming, and structure already used in the same package or directory.
+| Path | Role |
+|------|------|
+| [`cmd/`](cmd/) | Binaries: `ghost`, `ghostctl`, `tool-cli`, `skill-cli`, `loop-cli`, `artifact-cli`, `artifact-server`, … |
+| [`internal/`](internal/) | Core packages (agent loop, control plane, sandbox, tools, LLM, scheduler, …) |
+| [`architect/`](architect/) | Worlds, archetypes, skills, snippets, and related markdown assets |
+| [`dashboard/`](dashboard/) | Vite + React UI (optional) |
+| [`docker/`](docker/) | Compose for local stack (`make up`); optional per-world compose files under the same directory |
+| [`docs/`](docs/) | Design and deep-dive documentation |
 
-## How to contribute
+## Local development
 
-1. **Issues and design** — For non-trivial changes, opening an issue (or discussing in an existing thread) helps align on direction before you invest heavy implementation time.
-2. **Pull requests** — Fork or branch, implement, and open a PR with a clear description of what changed and why.
-3. **Documentation** — When you change user-visible behavior or public APIs, update [`docs/design.md`](docs/design.md) or the relevant doc under `docs/` as appropriate.
+### Run the stack (Docker)
 
-## Development setup
+From the repo root, `make up` starts Postgres, Ghost, the dashboard, and local devtools via [`docker/docker-compose.yml`](docker/docker-compose.yml). The dashboard listens on **http://localhost:5173** by default. See [`README.md`](README.md) for configuration and world loading.
 
-- Install Go (version in `go.mod`).
-- Clone the repository and work from the repo root.
-- Run `make test` before pushing.
-- Optional: [pre-commit](https://pre-commit.com/) with [`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs `gofmt`, `goimports`, `golangci-lint`, and `make test` on Go changes.
+### Work on Go or the dashboard
 
-## Code style (Go)
+Use this checklist when you change the **Go backend** or **`dashboard/`** (not required if you only use the prebuilt Docker images).
 
-- Format with `go fmt` / `goimports` (see `make fmt` in the [`Makefile`](Makefile)).
-- Run `golangci-lint` (`make lint`) and fix reported issues.
-- Prefer clear names and small functions; avoid unnecessary abstraction.
+- [ ] **Go** — version in [`go.mod`](go.mod). With [asdf](https://asdf-vm.com/), run `asdf install` using [`.tool-versions`](.tool-versions).
+- [ ] **Node.js** — for the dashboard dev server and builds; same asdf flow.
+- [ ] **Optional** — `golangci-lint` and `goimports` if you run lint/format locally or use pre-commit hooks.
 
-## Testing
+The [`Makefile`](Makefile) lists targets such as `build`, `test`, `lint`, `fmt`, and Docker helpers (`up`, `down`, `logs`). A typical Go change: `make fmt`, `make lint`, `make test` (or `go test ./... -race -count=1`).
 
-- Default: `make test` (same spirit as CI: race detector, `-count=1`).
-- Coverage: `make test-cover`.
-- Specialized targets (`test-e2e`, `test-tool`, `skill-test`, `loop-test`) exist in the `Makefile` for integration and toolbox scenarios; use them when your change touches those areas.
+## Design and documentation
 
-## Licensing
+- Start with [`docs/design.md`](docs/design.md) for architecture.
+- If you change behavior that others rely on (API, scheduler, storage, agent lifecycle, etc.), update the relevant doc under [`docs/`](docs/) and, for substantial design shifts, [`docs/design.md`](docs/design.md).
 
-By contributing, you agree that your contributions will be licensed under the same terms as the project: the [MIT License](LICENSE).
+## Opening a pull request
+
+1. **Scope** — One focused change per PR when possible; easier to review and revert.
+2. **Describe** — What you changed and why. Link related issues (`Fixes #123` or `Refs #123`).
+3. **Verify** — For Go changes, ensure tests and lint pass locally (`make test`, `make lint` or equivalent). For dashboard changes, run the project’s usual checks (see `dashboard/package.json`).
+4. **Fill in** — GitHub loads [`.github/pull_request_template.md`](.github/pull_request_template.md) when you open a PR; complete it so reviewers see testing notes and risk at a glance.

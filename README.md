@@ -1,65 +1,58 @@
-# Ghost in the Shell (GitS)
+<p align="center">
+  <img src="https://res.bizs.app/web/icon/webp/main.webp" width="128" height="128" alt="Ghost in the Shell" />
+</p>
 
-An agent engine in Go: many AI agents on a single host, each with personality, purpose, rules, and tools. Agents think, act, observe, and remember. They coordinate through schedules, channels (including Slack), inter-agent messaging, and optional **Ghost Whisper** evaluation on the heartbeat path.
+<h1 align="center">Ghost in the Shell (GitS)</h1>
 
-**Go module:** [`github.com/Z-Ghostshell/ghost`](https://github.com/Z-Ghostshell/ghost)
+<p align="center">
+  <strong>Many AI agents on one host</strong> — each with personality, purpose, rules, and tools. Agents think, act, observe, and remember. They coordinate through schedules, channels (including Slack), inter-agent messaging, and optional <strong>Ghost Whisper</strong> evaluation on the heartbeat path.
+</p>
 
-**Public site:** [ghost.bizs.app](https://ghost.bizs.app/) — design overview, example worlds, roadmap, contribute, and contact (companion to `docs/`).
+<p align="center">
+  <a href="https://github.com/Z-Ghostshell/ghost"><code>github.com/Z-Ghostshell/ghost</code></a>
+  ·
+  <a href="https://ghost.bizs.app/">ghost.bizs.app</a> — overview, worlds, roadmap, contribute
+</p>
 
-## Repository layout
-
-| Path | Role |
-|------|------|
-| [`cmd/`](cmd/) | Binaries: `ghost`, `ghostctl`, `tool-cli`, `skill-cli`, `loop-cli`, `artifact-cli`, `artifact-server`, … |
-| [`internal/`](internal/) | Core packages (agent loop, control plane, sandbox, tools, LLM, scheduler, …) |
-| [`architect/`](architect/) | Worlds, archetypes, skills, snippets, and related markdown assets |
-| [`dashboard/`](dashboard/) | Vite + React UI (optional) |
-| [`docker/`](docker/) | Compose for local stack (`make up`); optional per-world compose files under the same directory |
-| [`docs/`](docs/) | Design and deep-dive documentation |
+---
 
 ## Documentation
 
-Start with [`docs/design.md`](docs/design.md) for architecture and a map to topics such as the HTTP/WebSocket API, storage, scheduler, skills, and channels.
-
-The same story in lighter form, plus screenshots and navigation for newcomers, lives at **[ghost.bizs.app](https://ghost.bizs.app/)**.
+- **[`docs/design.md`](docs/design.md)** — architecture and a map to the HTTP/WebSocket API, storage, scheduler, skills, channels, and more.
+- **[ghost.bizs.app](https://ghost.bizs.app/)** — the same ideas in a lighter form, with screenshots and navigation for newcomers.
 
 ## Prerequisites
 
-- **[Docker](https://www.docker.com/)** — install from Docker’s site ([Get Docker](https://docs.docker.com/get-docker/))
-- **Go** — version in [`go.mod`](go.mod); with [asdf](https://asdf-vm.com/), run `asdf install` (versions pinned in [`.tool-versions`](.tool-versions))
-- **Node.js** — for `dashboard/` dev server and builds; with asdf, run `asdf install` (see [`.tool-versions`](.tool-versions))
+- **[Docker](https://docs.docker.com/get-docker/)** — enough to run the local stack below.
 
-Optional dev tooling: `golangci-lint` and `goimports` — same checks as [`CONTRIBUTING.md`](CONTRIBUTING.md) / pre-commit
+Working on the Go server or the dashboard from source needs **Go** and **Node.js** (versions in [`go.mod`](go.mod) and [`.tool-versions`](.tool-versions)). See the checklist in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-Many deployments use **PostgreSQL** for durable memory, schedules, knowledge, and related state; file-backed fallbacks exist for development. Details: [`docs/storage.md`](docs/storage.md).
+Many deployments use **PostgreSQL** for durable memory, schedules, and knowledge; the Docker stack includes Postgres. File-backed options exist for simpler setups — see [`docs/storage.md`](docs/storage.md).
 
-## Build and test
+## Get started
 
-From the repository root:
+**Docker (simplest):** from the repository root:
 
 ```sh
-make build     # ./bin: ghost, ghostctl, tool-cli, skill-cli, loop-cli, artifact-cli, artifact-server
-make test      # go test with race detector (matches CI spirit)
-make lint      # golangci-lint
-make help      # all Makefile targets
+make up
 ```
 
-CI runs `go build ./...` and `go test ./... -race` — see [`.github/workflows/test.yml`](.github/workflows/test.yml).
+This uses [`docker/docker-compose.yml`](docker/docker-compose.yml) and starts Postgres, Ghost, the dashboard, and local devtools.
 
-## Run locally (optional)
+When the stack is up, open the dashboard at **http://localhost:5173**. Ghost begins **idle** (no world loaded yet). Load a world from the dashboard, or call `POST /api/admin/worlds/load` — see [`docs/world-loader.md`](docs/world-loader.md). If you prefer a world file at process start, set `GHOST_CONFIG` in [`docker/env.ghost`](docker/env.ghost); that step is optional.
 
-**Docker Compose** — `make up` is enough to bring up the local stack (Postgres, Ghost, dashboard, toolbox devtools). Ghost starts **idle** until you load a world; use **dynamic world loading** from the dashboard or `POST /api/admin/worlds/load` (see [`docs/world-loader.md`](docs/world-loader.md)). Optionally set `GHOST_CONFIG=/app/config/<file>.yaml` in [`docker/env.ghost`](docker/env.ghost) if you want a world YAML at boot.
+**Secrets and config (optional to do by hand):** you do not need to edit files first. With Docker and the usual flow (idle Ghost, load a world from the dashboard), the **setup** path in the UI walks you through provider keys, Slack, and the rest. Anything you save under **Dashboard → Config** wins over matching variables in the Ghost process when both exist.
 
-**Setup** — Copy or edit [`docker/env.ghost`](docker/env.ghost): uncomment and set any variables you need (admin key, optional API keys, URLs, etc.). Values there are boot-time defaults; secrets you save in **Dashboard → Config** are stored in PostgreSQL and **override** matching environment variables in the Ghost process when both are set.
+If you like boot-time defaults in the container instead, copy or adjust [`docker/env.ghost`](docker/env.ghost) (admin key, URLs, optional API keys, etc.).
 
-**Example worlds** — The bundled YAMLs [`config/world0-standalone-complex.yaml`](config/world0-standalone-complex.yaml), [`config/world1-tachikoma-config.yaml`](config/world1-tachikoma-config.yaml), and [`config/world6-mafia-config.yaml`](config/world6-mafia-config.yaml) (world0, world1, world6) point at archetypes under [`architect/worlds/`](architect/worlds/) that default to **OpenAI** with **`gpt-5.4-mini`** in each agent’s `config.md`. Set **`OPENAI_API_KEY`** (env or dashboard) before running those worlds.
+**Example worlds:** configs such as [`config/world0-standalone-complex.yaml`](config/world0-standalone-complex.yaml) assume OpenAI with **`gpt-5.4-mini`**. Set **`OPENAI_API_KEY`** via the environment or the dashboard before running them.
 
-See the [`Makefile`](Makefile) and [`docker/`](docker/) for other targets and compose variants.
+For more Compose variants and Make targets, see [`Makefile`](Makefile) and [`docker/`](docker/).
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+[MIT License](LICENSE).
 
 ## Contributing
 
-Contributions are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request. Open source contribution is encouraged; questions and coordination: see the [Contribute](https://ghost.bizs.app/contribute.html) page and email on that site.
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request. Questions and coordination: [Contribute](https://ghost.bizs.app/contribute.html) on the site and the contact there.
