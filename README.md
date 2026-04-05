@@ -1,6 +1,18 @@
-<p align="center">
-  <img src="https://res.bizs.app/web/ghost/icon/ghost-main.webp" width="128" height="128" alt="Ghost in the Shell" />
-</p>
+<table align="center">
+  <tr>
+    <td align="right" valign="middle" style="padding-right:1.5em">
+      <span style="display:inline-block;border:1px solid;border-radius:999px;padding:0.15em 0.95em 0.3em;line-height:1">
+        <span style="font-size:4em;font-weight:700;letter-spacing:-0.02em">Ghost</span>
+      </span>
+      <br /><br />
+      <span style="font-size:0.95em;opacity:0.85">in the shell</span>
+      <hr align="right" width="72" style="margin:0.75em 0 0 auto;opacity:0.45" />
+    </td>
+    <td align="left" valign="middle" style="padding-left:1.5em">
+      <img src="https://res.bizs.app/web/ghost/icon/ghost-main.webp" width="128" height="128" alt="Ghost in the Shell" />
+    </td>
+  </tr>
+</table>
 
 <p align="center">
   <strong>Many AI agents on one host</strong> — each with personality, purpose, rules, and tools. Agents think, act, observe, and remember. They coordinate through schedules, channels (including Slack), inter-agent messaging, and optional <strong>Ghost Whisper</strong> evaluation on the heartbeat path.
@@ -51,6 +63,10 @@ For more Compose variants and Make targets, see [`Makefile`](Makefile) and [`doc
 
 [MIT License](LICENSE).
 
+## Security
+
+To report a security vulnerability, follow [`SECURITY.md`](SECURITY.md). Please do not file sensitive issues in public GitHub issues.
+
 ## Contributing
 
-Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request. Questions and coordination: [Contribute](https://ghost.bizs.app/contribute.html) on the site and the contact there.
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) before opening a pull request. Questions and coordination: [Contribute](https://ghost.bizs.app/contribute.html) on the site and the contact there.
