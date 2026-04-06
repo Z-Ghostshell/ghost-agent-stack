@@ -176,6 +176,7 @@ func (e *TemplateEngine) loadBase(name string) (*MDFiles, error) {
 		Agent:    read("agent.md"),
 		Config:   read("config.md"),
 		User:     read("user.md"),
+		Calling:  read("calling.md"),
 		Greeting: read("greeting.md"),
 	}, nil
 }

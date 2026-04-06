@@ -8,7 +8,7 @@ import { TasksDebugTab } from '../features/gis/TasksDebugTab'
 type GisTab = 'tasks' | 'knowledge' | 'agents'
 
 const tabs: { key: GisTab; label: string; sub?: string; icon: LucideIcon }[] = [
-  { key: 'agents', label: 'GitS', sub: 'Ghost in the Shell', icon: Bot },
+  { key: 'agents', label: 'Agents', icon: Bot },
   { key: 'tasks', label: 'Tasks', icon: ClipboardList },
   { key: 'knowledge', label: 'Knowledge', icon: BookOpen },
 ]
@@ -20,7 +20,7 @@ export default function GisPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className={gits.pageTitle}>GitS</h1>
+        <h1 className={gits.pageTitle}>Core Entities</h1>
         <p className={gits.pageSub}>Control plane HUD — agents, tasks & knowledge.</p>
       </div>
 

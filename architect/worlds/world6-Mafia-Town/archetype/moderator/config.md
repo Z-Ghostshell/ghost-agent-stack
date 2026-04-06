@@ -3,8 +3,8 @@
 ## Provider
 
 provider: openai
-model: gpt-5.4-mini
-whisper_model: gpt-5.4-mini
+model: gpt-5.4
+whisper_model: gpt-5.4
 
 ## Limits
 

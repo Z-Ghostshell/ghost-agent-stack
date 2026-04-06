@@ -51,6 +51,87 @@ type ChatTab = 'agents' | 'channels'
 const LAST_AGENT_CHAT_KEY = 'gis.chat.lastAgent'
 const LAST_WORLD_CHANNEL_KEY = 'gis.chat.lastWorldChannel'
 
+/** Deterministic palette so each channel sender keeps the same bubble colors. */
+const SPEAKER_STYLES = [
+  {
+    ring: 'ring-fuchsia-500/30',
+    border: 'border-fuchsia-500/45',
+    bubble: 'bg-gradient-to-br from-fuchsia-950/50 via-slate-950/80 to-slate-950/95',
+    name: 'text-fuchsia-200',
+    avatar: 'border-fuchsia-500/55 bg-fuchsia-950/55 text-fuchsia-100',
+  },
+  {
+    ring: 'ring-cyan-500/30',
+    border: 'border-cyan-500/45',
+    bubble: 'bg-gradient-to-br from-cyan-950/50 via-slate-950/80 to-slate-950/95',
+    name: 'text-cyan-200',
+    avatar: 'border-cyan-500/55 bg-cyan-950/55 text-cyan-100',
+  },
+  {
+    ring: 'ring-violet-500/30',
+    border: 'border-violet-500/45',
+    bubble: 'bg-gradient-to-br from-violet-950/50 via-slate-950/80 to-slate-950/95',
+    name: 'text-violet-200',
+    avatar: 'border-violet-500/55 bg-violet-950/55 text-violet-100',
+  },
+  {
+    ring: 'ring-amber-500/30',
+    border: 'border-amber-500/45',
+    bubble: 'bg-gradient-to-br from-amber-950/45 via-slate-950/80 to-slate-950/95',
+    name: 'text-amber-200',
+    avatar: 'border-amber-500/55 bg-amber-950/55 text-amber-100',
+  },
+  {
+    ring: 'ring-emerald-500/30',
+    border: 'border-emerald-500/45',
+    bubble: 'bg-gradient-to-br from-emerald-950/50 via-slate-950/80 to-slate-950/95',
+    name: 'text-emerald-200',
+    avatar: 'border-emerald-500/55 bg-emerald-950/55 text-emerald-100',
+  },
+  {
+    ring: 'ring-rose-500/30',
+    border: 'border-rose-500/45',
+    bubble: 'bg-gradient-to-br from-rose-950/50 via-slate-950/80 to-slate-950/95',
+    name: 'text-rose-200',
+    avatar: 'border-rose-500/55 bg-rose-950/55 text-rose-100',
+  },
+  {
+    ring: 'ring-sky-500/30',
+    border: 'border-sky-500/45',
+    bubble: 'bg-gradient-to-br from-sky-950/50 via-slate-950/80 to-slate-950/95',
+    name: 'text-sky-200',
+    avatar: 'border-sky-500/55 bg-sky-950/55 text-sky-100',
+  },
+  {
+    ring: 'ring-orange-500/30',
+    border: 'border-orange-500/45',
+    bubble: 'bg-gradient-to-br from-orange-950/45 via-slate-950/80 to-slate-950/95',
+    name: 'text-orange-200',
+    avatar: 'border-orange-500/55 bg-orange-950/55 text-orange-100',
+  },
+  {
+    ring: 'ring-indigo-500/30',
+    border: 'border-indigo-500/45',
+    bubble: 'bg-gradient-to-br from-indigo-950/50 via-slate-950/80 to-slate-950/95',
+    name: 'text-indigo-200',
+    avatar: 'border-indigo-500/55 bg-indigo-950/55 text-indigo-100',
+  },
+  {
+    ring: 'ring-lime-500/30',
+    border: 'border-lime-500/40',
+    bubble: 'bg-gradient-to-br from-lime-950/35 via-slate-950/80 to-slate-950/95',
+    name: 'text-lime-200',
+    avatar: 'border-lime-500/50 bg-lime-950/45 text-lime-100',
+  },
+] as const
+
+function styleIndexForSender(senderId: string, senderName: string): number {
+  const key = senderId.trim() || senderName.trim() || 'unknown'
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
+  return h % SPEAKER_STYLES.length
+}
+
 /** Viewport cap for in-panel scroll (agent thread, channel stream, channel list). */
 const maxViewportScrollClass = 'max-h-[calc(100dvh-26rem)]'
 const chatMessageScrollClass = `min-h-0 ${maxViewportScrollClass} flex-1 overflow-y-auto overscroll-y-contain`
@@ -91,9 +172,9 @@ function ChannelBubble({ message }: { message: ChatMessage }) {
   return (
     <div className="mb-2 flex justify-start">
       <div className="flex max-w-[85%] items-start gap-2">
-        <MessageSquare className="mt-1 h-3.5 w-3.5 shrink-0 text-cyan-500/60" />
-        <div className="rounded-2xl rounded-bl-md border border-cyan-500/20 bg-slate-900/80 px-3 py-2">
-          <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-300">{message.content}</p>
+        <MessageSquare className="mt-1 h-3.5 w-3.5 shrink-0 text-amber-400/75" />
+        <div className="rounded-2xl rounded-bl-md border border-amber-500/35 bg-gradient-to-br from-amber-950/35 to-slate-950/90 px-3 py-2 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.08)] ring-1 ring-amber-500/15">
+          <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-amber-50/90">{message.content}</p>
         </div>
       </div>
     </div>
@@ -125,7 +206,7 @@ function ActivityBubble({ message }: { message: ChatMessage }) {
           className="flex items-center gap-1.5 py-1 text-xs text-slate-500 transition-colors hover:text-slate-300"
         >
           {active ? (
-            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-cyan-500/80" />
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-emerald-400/90" />
           ) : (
             <Check className="h-3 w-3 shrink-0 text-emerald-500/80" />
           )}
@@ -133,7 +214,7 @@ function ActivityBubble({ message }: { message: ChatMessage }) {
           {expanded ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}
         </button>
         {expanded && (
-          <div className="ml-1 max-h-48 space-y-0.5 overflow-y-auto border-l border-dashed border-cyan-500/20 pb-1 pl-3">
+          <div className="ml-1 max-h-48 space-y-0.5 overflow-y-auto border-l border-dashed border-emerald-500/30 pb-1 pl-3">
             {steps.map((step, i) => (
               <div key={i} className="flex items-start gap-2 text-xs">
                 {active && i === count - 1 ? (
@@ -154,10 +235,10 @@ function ActivityBubble({ message }: { message: ChatMessage }) {
 function ResponseBubble({ message }: { message: ChatMessage }) {
   return (
     <div className="mb-2.5 flex justify-start">
-      <div className="max-w-[85%] rounded-2xl rounded-bl-md border border-cyan-500/15 bg-slate-900/70 px-3.5 py-2 text-slate-100">
-        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+      <div className="max-w-[85%] rounded-2xl rounded-bl-md border-2 border-slate-800 bg-gradient-to-br from-slate-950 via-slate-900/95 to-violet-950/25 px-3.5 py-2 text-slate-100 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] ring-1 ring-violet-500/20">
+        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-100">
           {message.content}
-          {message.isStreaming && <span className="ml-0.5 inline-block animate-pulse">|</span>}
+          {message.isStreaming && <span className="ml-0.5 inline-block animate-pulse text-violet-300">|</span>}
         </p>
       </div>
     </div>
@@ -169,7 +250,7 @@ function ChatBubble({ message }: { message: ChatMessage }) {
     const images = message.images
     return (
       <div className="mb-2.5 flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md border border-cyan-500/35 bg-cyan-950/50 px-3.5 py-2 text-slate-100">
+        <div className="max-w-[85%] rounded-2xl rounded-br-md border-2 border-cyan-400/45 bg-gradient-to-br from-cyan-600/30 via-teal-900/40 to-cyan-950/70 px-3.5 py-2 text-slate-100 shadow-[0_0_24px_-8px_rgba(34,211,238,0.35),inset_0_1px_0_0_rgba(255,255,255,0.12)] ring-1 ring-cyan-400/25">
           {images && images.length > 0 && (
             <div className="mb-1.5 flex flex-wrap gap-1.5">
               {images.map((img, i) => (
@@ -204,11 +285,11 @@ function ChatBubble({ message }: { message: ChatMessage }) {
 function StreamingDots() {
   return (
     <div className="mb-2.5 flex justify-start">
-      <div className="rounded-2xl rounded-bl-md border border-cyan-500/20 bg-slate-900/60 px-3.5 py-2.5">
+      <div className="rounded-2xl rounded-bl-md border-2 border-slate-800 bg-slate-950/90 px-3.5 py-2.5 ring-1 ring-violet-500/25">
         <div className="flex gap-1">
-          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-500/50 [animation-delay:0ms]" />
-          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-500/50 [animation-delay:150ms]" />
-          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-500/50 [animation-delay:300ms]" />
+          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-violet-400/70 [animation-delay:0ms]" />
+          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-violet-400/70 [animation-delay:150ms]" />
+          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-violet-400/70 [animation-delay:300ms]" />
         </div>
       </div>
     </div>
@@ -296,7 +377,7 @@ function ChatInput({ onSend, disabled }: { onSend: (content: string, images?: Im
   }
 
   return (
-    <div className="border-t border-cyan-500/15 bg-slate-950/90 px-3 py-3">
+    <div className="border-t border-violet-500/20 bg-gradient-to-r from-slate-950/98 via-violet-950/20 to-cyan-950/15 px-3 py-3 shadow-[0_-12px_32px_-16px_rgba(139,92,246,0.12)]">
       {pendingImages.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">
           {pendingImages.map((img, i) => (
@@ -382,8 +463,15 @@ function ChatThread({
   const isAwaitingFirstToken = awaitingResponse && status === 'connected'
 
   return (
-    <div className={`${gits.card} flex min-h-0 flex-1 flex-col overflow-hidden`}>
-      <div className="flex items-center justify-between gap-2 border-b border-cyan-500/15 px-4 py-3">
+    <div
+      className={`${gits.card} relative flex min-h-0 flex-1 flex-col overflow-hidden border-violet-500/15 bg-slate-950/80 shadow-[0_0_36px_-12px_rgba(139,92,246,0.18),inset_0_1px_0_0_rgba(34,211,238,0.06)]`}
+    >
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+        <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-violet-500/12 blur-3xl" />
+        <div className="absolute -bottom-24 -left-12 h-52 w-52 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="absolute left-1/3 top-1/2 h-32 w-32 -translate-y-1/2 rounded-full bg-fuchsia-500/8 blur-2xl" />
+      </div>
+      <div className="relative flex items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-slate-950/90 via-violet-950/15 to-cyan-950/10 px-4 py-3">
         <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold text-slate-100">{agentLabel}</h2>
           <p className="font-mono text-[10px] text-slate-500">{agentId}</p>
@@ -397,8 +485,10 @@ function ChatThread({
           </button>
         </div>
       </div>
-      <ConnectionBanner status={status} error={error} />
-      <div className={`${chatMessageScrollClass} px-3 py-3`}>
+      <div className="relative z-[1]">
+        <ConnectionBanner status={status} error={error} />
+      </div>
+      <div className={`relative ${chatMessageScrollClass} bg-slate-950/20 px-3 py-3`}>
         {isConnecting && messages.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center text-slate-500">
             <Wifi className="mb-2 h-8 w-8 text-cyan-500/40" />
@@ -419,7 +509,7 @@ function ChatThread({
         )}
       </div>
       {repoContext?.name?.trim() && (
-        <div className="border-t border-cyan-500/15 bg-slate-950/85 px-3 py-2 text-center text-xs text-cyan-200/90">
+        <div className="relative border-t border-cyan-500/25 bg-gradient-to-r from-slate-950/95 via-cyan-950/25 to-violet-950/20 px-3 py-2 text-center text-xs text-cyan-200/90">
           Working in{' '}
           <span className="font-mono font-medium text-cyan-300">{repoContext.name.trim()}</span>
           {repoContext.branch?.trim() ? (
@@ -592,17 +682,23 @@ function formatTime(ts: string): string {
 }
 
 function ChannelMessageBubble({ msg }: { msg: ChannelMessage }) {
+  const si = styleIndexForSender(msg.sender_id, msg.sender_name)
+  const st = SPEAKER_STYLES[si]!
+  const initials = msg.sender_name.trim().slice(0, 2) || '??'
   return (
-    <div className="mb-2 flex items-start gap-2">
-      <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-950/50 text-[9px] font-bold uppercase text-cyan-400/80">
-        {msg.sender_name.slice(0, 2)}
+    <div className="mb-3 flex items-start gap-2.5">
+      <div
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-[10px] font-bold uppercase shadow-sm ${st.avatar}`}
+        title={msg.sender_id}
+      >
+        {initials}
       </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className="text-xs font-semibold text-cyan-300/90">{msg.sender_name}</span>
-          <span className="text-[10px] text-slate-600">{formatTime(msg.timestamp)}</span>
+      <div className={`min-w-0 flex-1 rounded-2xl rounded-tl-sm border-2 px-3 py-2.5 shadow-sm ${st.ring} ${st.border} ${st.bubble}`}>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className={`text-xs font-semibold ${st.name}`}>{msg.sender_name}</span>
+          <span className="text-[10px] text-slate-500">{formatTime(msg.timestamp)}</span>
         </div>
-        <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">{msg.content}</p>
+        <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-100/95">{msg.content}</p>
       </div>
     </div>
   )
@@ -619,10 +715,17 @@ function ChannelStream({ channelName }: { channelName: string }) {
   const statusLabel = connectionLabel(status)
 
   return (
-    <div className={`${gits.card} flex min-h-0 flex-1 flex-col overflow-hidden`}>
-      <div className="flex items-center justify-between gap-2 border-b border-cyan-500/15 px-4 py-3">
+    <div
+      className={`${gits.card} relative flex min-h-0 flex-1 flex-col overflow-hidden border-emerald-500/15 bg-slate-950/80 shadow-[0_0_36px_-12px_rgba(16,185,129,0.16),inset_0_1px_0_0_rgba(52,211,153,0.06)]`}
+    >
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+        <div className="absolute -left-10 -top-16 h-48 w-48 rounded-full bg-emerald-500/10 blur-3xl" />
+        <div className="absolute -bottom-20 right-0 h-56 w-56 rounded-full bg-teal-500/10 blur-3xl" />
+        <div className="absolute right-1/4 top-1/3 h-28 w-28 rounded-full bg-cyan-500/8 blur-2xl" />
+      </div>
+      <div className="relative flex items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-slate-950/90 via-emerald-950/15 to-teal-950/10 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <Hash className="h-4 w-4 shrink-0 text-cyan-400/70" />
+          <Hash className="h-4 w-4 shrink-0 text-emerald-400/85" />
           <h2 className="truncate text-sm font-semibold text-slate-100">{channelName}</h2>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -645,15 +748,15 @@ function ChannelStream({ channelName }: { channelName: string }) {
         </div>
       )}
 
-      <div className={`${chatMessageScrollClass} px-4 py-3`}>
+      <div className={`relative ${chatMessageScrollClass} bg-slate-950/25 px-4 py-3`}>
         {status === 'connecting' && messages.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center text-slate-500">
-            <Wifi className="mb-2 h-8 w-8 text-cyan-500/40" />
+            <Wifi className="mb-2 h-8 w-8 text-emerald-500/45" />
             <p className="text-xs">Connecting to channel…</p>
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center text-center text-slate-500">
-            <MessagesSquare className="mb-2 h-8 w-8 text-cyan-500/30" />
+            <MessagesSquare className="mb-2 h-8 w-8 text-emerald-500/35" />
             <p className="text-sm">No messages yet. Waiting for agents to chat…</p>
           </div>
         ) : (
