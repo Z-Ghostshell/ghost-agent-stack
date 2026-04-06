@@ -9,7 +9,7 @@
       <hr align="right" width="72" style="margin:0.75em 0 0 auto;opacity:0.45" />
     </td>
     <td align="left" valign="middle" style="padding-left:1.5em">
-      <img src="https://res.bizs.app/web/ghost/icon/ghost-main.webp" width="128" height="128" alt="Ghost in the Shell" />
+      <img src="https://res.bizs.app/web/ghost/ghost-main.webp" width="128" height="128" alt="Ghost in the Shell" />
     </td>
   </tr>
 </table>
