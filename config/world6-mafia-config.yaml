@@ -9,28 +9,28 @@ agents:
     archetype: moderator
   - id: town-1
     name: Alpha
-    archetype: mafia-town-player
+    archetype: mafia-town-skeptic
   - id: town-2
     name: Bravo
-    archetype: mafia-town-player
+    archetype: mafia-town-diplomat
   - id: town-3
     name: Charlie
-    archetype: mafia-town-player
+    archetype: mafia-town-hothead
   - id: town-4
     name: Delta
-    archetype: mafia-town-player
+    archetype: mafia-town-analyst
   - id: town-5
     name: Echo
-    archetype: mafia-town-player
+    archetype: mafia-town-quiet
   - id: town-6
     name: Foxtrot
-    archetype: mafia-town-player
+    archetype: mafia-town-performer
   - id: town-7
     name: Golf
-    archetype: mafia-town-player
+    archetype: mafia-town-loyalist
   - id: town-8
     name: Hotel
-    archetype: mafia-town-player
+    archetype: mafia-town-wildcard
 
 player:
   id: moderator

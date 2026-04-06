@@ -17,9 +17,9 @@ export default function AppShell() {
   const isChat = location.pathname === '/chat'
 
   return (
-    <div className="gits-app-bg flex min-h-screen">
+    <div className="gits-app-bg flex h-screen min-h-0 w-full overflow-hidden">
       <LlmSetupPromptModal />
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-cyan-500/15 bg-slate-950/70 backdrop-blur-sm md:flex">
+      <aside className="hidden h-full min-h-0 w-64 shrink-0 flex-col overflow-y-auto overflow-x-hidden border-r border-cyan-500/15 bg-slate-950/70 backdrop-blur-sm md:flex">
         <div className="border-b border-cyan-500/10 p-4">
           <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.35em] text-cyan-500/90">
             Ghost In the Shell
@@ -33,9 +33,9 @@ export default function AppShell() {
           </div>
         </div>
         <nav className="flex flex-col gap-0.5 p-3">
-          <NavLink to="/gis" className={navLinkClass} end>
+          <NavLink to="/core-entities" className={navLinkClass} end>
             <MapPin className="h-4 w-4 shrink-0 text-cyan-400/90" />
-            GitS
+            Core Entities
           </NavLink>
           <NavLink to="/insights" className={navLinkClass}>
             <Lightbulb className="h-4 w-4 shrink-0 text-cyan-400/90" />
@@ -78,14 +78,14 @@ export default function AppShell() {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-2 border-b border-cyan-500/15 bg-slate-950/80 px-4 py-3 backdrop-blur-sm md:hidden">
-          <span className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-400/90">GitS</span>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex shrink-0 items-center gap-2 border-b border-cyan-500/15 bg-slate-950/80 px-4 py-3 backdrop-blur-sm md:hidden">
+          <span className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-400/90">Core Entities</span>
           <div className="ml-auto flex items-center gap-2">
             <ResetMenu compact />
           <nav className="flex gap-3 text-sm">
-            <NavLink to="/gis" className="text-cyan-400/90 hover:text-cyan-300">
-              GitS
+            <NavLink to="/core-entities" className="text-cyan-400/90 hover:text-cyan-300">
+              Core Entities
             </NavLink>
             <NavLink to="/insights" className="text-cyan-400/90 hover:text-cyan-300">
               Insights
@@ -112,7 +112,7 @@ export default function AppShell() {
           </div>
         </header>
         <main
-          className={`flex-1 p-4 md:p-8 ${isChat ? 'flex min-h-0 flex-col' : ''}`}
+          className={`min-h-0 flex-1 p-4 md:p-8 ${isChat ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}
         >
           <div
             className={`animate-fade-in ${isChat ? 'flex min-h-0 w-full max-w-none flex-1 flex-col' : 'mx-auto max-w-6xl'}`}

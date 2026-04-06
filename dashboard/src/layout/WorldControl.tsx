@@ -62,6 +62,14 @@ export function WorldControl() {
     void loadConfigs()
   }, [refresh, loadConfigs])
 
+  // Keep the select in sync with the server so a loaded world shows the active YAML (disabled selects often won't open).
+  useEffect(() => {
+    const f = status?.config_file?.trim()
+    if (status?.loaded && f) {
+      setSelected(f)
+    }
+  }, [status?.loaded, status?.config_file])
+
   const loadWorld = async () => {
     if (!selected) {
       return
@@ -151,7 +159,7 @@ export function WorldControl() {
             className="max-w-[200px] min-h-[2rem] shrink-0 rounded border border-slate-600 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-200"
             value={selected}
             onChange={(e) => setSelected(e.target.value)}
-            disabled={loading || !!loaded}
+            disabled={loading}
           >
             <option value="">Select YAML…</option>
             {configs.map((c) => (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, Play, RefreshCw, Square, Moon, Settings2, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Loader2, MessageSquare, Play, RefreshCw, Square, Moon, Settings2, X } from 'lucide-react'
 import { api, apiGetText } from '../../api/client'
 import { ghostPaths, unwrapAgentsList } from '../../api/ghostPaths'
 import { gits } from '../../theme/gitsUi'
@@ -131,6 +132,9 @@ export function AgentsTab() {
         <table className="w-full min-w-[640px] text-sm">
           <thead>
             <tr className={gits.tableHead}>
+              <th className="w-12 px-3 py-3 text-center">
+                <span className="sr-only">Chat</span>
+              </th>
               <th className="px-5 py-3">Name</th>
               <th className="px-5 py-3">ID</th>
               <th className="px-5 py-3">Status</th>
@@ -142,6 +146,16 @@ export function AgentsTab() {
           <tbody className="divide-y divide-slate-800/80">
             {agents.map((a) => (
               <tr key={a.id} className="hover:bg-cyan-950/20">
+                <td className="px-3 py-3 align-middle">
+                  <Link
+                    to={`/chat?agent=${encodeURIComponent(a.id)}`}
+                    className="inline-flex rounded-md p-1.5 text-cyan-400/90 transition-colors hover:bg-cyan-950/50 hover:text-cyan-300"
+                    title={`Open chat with ${a.name || a.id}`}
+                    aria-label={`Open chat with ${a.name || a.id}`}
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                  </Link>
+                </td>
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-slate-100">{a.name || '—'}</span>

@@ -142,15 +142,21 @@
 
 html {
   color-scheme: dark;
+  height: 100%;
 }
 
 body {
   margin: 0;
-  min-height: 100vh;
+  height: 100%;
+  overflow: hidden;
   background-color: #05070b;
   color: #e2e8f0;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  height: 100%;
 }
 
 /* Subtle tactical grid + soft radial glow (GitS-style HUD) */
