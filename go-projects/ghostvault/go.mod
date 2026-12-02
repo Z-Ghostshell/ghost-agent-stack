@@ -7,7 +7,7 @@ require github.com/Z-Ghostshell/ghost-agent-stack/vaultcrypto v0.0.0
 replace github.com/Z-Ghostshell/ghost-agent-stack/vaultcrypto => ../../go-libs/vaultcrypto
 
 require (
-	github.com/go-chi/chi/v5 v5.2.5
+	github.com/go-chi/chi/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/modelcontextprotocol/go-sdk v1.6.1
