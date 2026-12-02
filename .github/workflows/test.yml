@@ -57,9 +57,8 @@ jobs:
           cache-dependency-path: fe-projects/${{ matrix.app }}/package-lock.json
 
       - run: corepack enable
-      - run: corepack install
-      - run: npm ci
-      - run: npm run build
+      - run: corepack npm ci
+      - run: corepack npm run build
 
   secrets:
     runs-on: ubuntu-latest
