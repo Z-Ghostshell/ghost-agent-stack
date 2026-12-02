@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Example tokens in docs and fixture keys in tests"
+paths = [
+  '''go-projects/ghost/docs/api\.md''',
+  '''go-projects/ghostvault/docs/(api|auth)\.md''',
+  '''go-projects/ghost/internal/passwordbook/entry_test\.go''',
+  '''go-projects/ghost/internal/tools/(web_search|oauth1)_test\.go''',
+  '''go-projects/ghostvault/internal/extract/password_test\.go''',
+]
