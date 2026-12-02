@@ -1,5 +1,5 @@
-# Build output
-bin/
+# Build output at the repo root. Nested bin/ dirs (toolbox scripts) stay tracked.
+/bin/
 *.exe
 coverage.out
 
@@ -15,8 +15,8 @@ vendor/
 go.work
 go.work.sum
 
-# Local data
-data/
+# Local data at the repo root. Source trees also have a src/data package.
+/data/
 prompt_debug/
 
 # Editors / OS

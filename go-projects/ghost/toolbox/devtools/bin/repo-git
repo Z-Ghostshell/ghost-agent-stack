@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TOOLBOX_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+[[ -f "$TOOLBOX_DIR/env.sh" ]] && source "$TOOLBOX_DIR/env.sh"
+
+REPOS_DIR="${ARTIFACT_REPOS_DIR:-/mnt/repos}"
+API_URL="${ARTIFACT_API_URL:-http://artifact-system:2369/api/v1}"
+WORKSPACE="${AGENT_WORKSPACE:-}"
+WORK_DIR_NAME="artifact-repo"
+
+export GIT_AUTHOR_NAME="ghost-agent"
+export GIT_AUTHOR_EMAIL="ghost@agent"
+export GIT_COMMITTER_NAME="ghost-agent"
+export GIT_COMMITTER_EMAIL="ghost@agent"
+
+# Prevent git from writing core.fileMode to .git/config on checkout.
+# The sandbox already sets these via sandboxEnv; this is a fallback for
+# direct invocation (tests, local dev).
+if [[ -z "${GIT_CONFIG_COUNT:-}" ]]; then
+  export GIT_CONFIG_COUNT=2
+  export GIT_CONFIG_KEY_0="core.fileMode"
+  export GIT_CONFIG_VALUE_0="false"
+  export GIT_CONFIG_KEY_1="core.sharedRepository"
+  export GIT_CONFIG_VALUE_1="umask"
+fi
+
+work_dir() {
+  if [[ -z "$WORKSPACE" ]]; then
+    echo "Error: AGENT_WORKSPACE is not set" >&2
+    exit 1
+  fi
+  echo "$WORKSPACE/$WORK_DIR_NAME"
+}
+
+has_git() {
+  local dir="$1"
+  [[ -d "$dir/.git" ]] || [[ -f "$dir/.git" ]]
+}
+
+usage() {
+  cat <<EOF
+Usage: repo-git <command> [options]
+
+Commands:
+  init   <repo_id> [--template <name>]   Create repo from template via artifact API
+  checkout <repo_id>                      Clone or pull artifact repo into workspace
+  commit-push --message <msg> [--author <name>]  Stage, commit, push changes
+  rev-parse                               Print full HEAD commit SHA (40 hex)
+  status                                  Show working copy git status
+
+Environment:
+  ARTIFACT_REPOS_DIR   Bare repo base dir         (default: /mnt/repos)
+  ARTIFACT_API_URL     Artifact sidecar HTTP URL   (default: http://artifact-system:2369/api/v1)
+  AGENT_WORKSPACE      Agent workspace directory    (required for checkout/commit-push/status)
+EOF
+  exit 0
+}
+
+# ---------------------------------------------------------------------------
+# init -- create repo from template via artifact system HTTP API
+# ---------------------------------------------------------------------------
+cmd_init() {
+  local repo_id="" template="default-business"
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --template) template="$2"; shift 2 ;;
+      --help|-h)  usage ;;
+      -*)         echo "Error: unknown flag: $1" >&2; exit 1 ;;
+      *)          repo_id="$1"; shift ;;
+    esac
+  done
+
+  if [[ -z "$repo_id" ]]; then
+    echo "Error: repo_id is required" >&2
+    echo "Usage: repo-git init <repo_id> [--template <name>]" >&2
+    exit 1
+  fi
+
+  # Check if repo already exists via status endpoint
+  status_code=$(curl -s -o /dev/null -w "%{http_code}" "$API_URL/repos/$repo_id/status" 2>/dev/null || echo "000")
+  if [[ "$status_code" == "200" ]]; then
+    echo "Repo '$repo_id' already exists, skipping init."
+    return 0
+  fi
+
+  echo "Creating repo '$repo_id' from template '$template'..."
+  response=$(curl -s -w "\n%{http_code}" -X POST "$API_URL/repos" \
+    -H "Content-Type: application/json" \
+    -d "{\"repo_id\":\"$repo_id\",\"template\":\"$template\"}")
+
+  http_code=$(echo "$response" | tail -1)
+  body=$(echo "$response" | head -n -1)
+
+  if [[ "$http_code" -ge 200 && "$http_code" -lt 300 ]]; then
+    echo "Repo '$repo_id' created from template '$template'."
+  else
+    echo "Error: artifact API returned $http_code" >&2
+    echo "$body" >&2
+    exit 1
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# checkout -- clone or pull bare repo into agent workspace
+# ---------------------------------------------------------------------------
+cmd_checkout() {
+  local repo_id="$1"
+  if [[ -z "$repo_id" ]]; then
+    echo "Error: repo_id is required" >&2
+    echo "Usage: repo-git checkout <repo_id>" >&2
+    exit 1
+  fi
+
+  local bare_repo="$REPOS_DIR/$repo_id"
+  if [[ ! -d "$bare_repo" ]]; then
+    echo "Error: bare repo not found at $bare_repo" >&2
+    exit 1
+  fi
+
+  local wdir
+  wdir="$(work_dir)"
+
+  if has_git "$wdir"; then
+    echo "Working copy exists, pulling latest..."
+    if git -C "$wdir" pull --ff-only origin main 2>/dev/null; then
+      echo "Updated: $wdir"
+      return 0
+    fi
+    echo "Pull failed, removing stale working copy and re-cloning..."
+  fi
+
+  if rm -rf "$wdir" 2>/dev/null; [ ! -d "$wdir" ]; then
+    mkdir -p "$(dirname "$wdir")"
+    echo "Cloning file://$bare_repo into $wdir..."
+    git clone "file://$bare_repo" "$wdir"
+  else
+    echo "Cannot remove stale working copy, recovering in place..."
+    rm -rf "$wdir/.git" 2>/dev/null || true
+    git init "$wdir"
+    git -C "$wdir" remote add origin "file://$bare_repo" 2>/dev/null \
+      || git -C "$wdir" remote set-url origin "file://$bare_repo"
+    git -C "$wdir" fetch origin main
+    git -C "$wdir" reset --hard origin/main
+    git -C "$wdir" clean -fd 2>/dev/null || true
+  fi
+  echo "Checked out: $wdir"
+}
+
+# ---------------------------------------------------------------------------
+# commit-push -- stage all, commit, push (with rebase retry on conflict)
+#   Mirrors CommitAndPush from internal/artifact/gitops.go
+# ---------------------------------------------------------------------------
+cmd_commit_push() {
+  local message="" author="ghost-agent"
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --message|-m) message="$2"; shift 2 ;;
+      --author)     author="$2"; shift 2 ;;
+      --help|-h)    usage ;;
+      *)            echo "Error: unknown flag: $1" >&2; exit 1 ;;
+    esac
+  done
+
+  local wdir
+  wdir="$(work_dir)"
+
+  if ! has_git "$wdir"; then
+    echo "Error: no working copy at $wdir (run 'repo-git checkout' first)" >&2
+    exit 1
+  fi
+
+  git -C "$wdir" add -A
+
+  if git -C "$wdir" diff --cached --quiet; then
+    echo "No changes to commit."
+    return 0
+  fi
+
+  [[ -z "$message" ]] && message="Agent artifact update"
+  local author_flag="$author <${author}@agent>"
+
+  git -C "$wdir" commit -m "$message" --author "$author_flag"
+
+  if ! git -C "$wdir" push origin main 2>/dev/null; then
+    echo "Push failed, rebasing and retrying..."
+    git -C "$wdir" pull --rebase origin main
+    git -C "$wdir" push origin main
+  fi
+
+  local sha
+  sha="$(git -C "$wdir" rev-parse HEAD)"
+  echo "Changes committed and pushed."
+  echo "HEAD_SHA: $sha"
+}
+
+# ---------------------------------------------------------------------------
+# rev-parse -- print full HEAD SHA for publish_website DSL
+# ---------------------------------------------------------------------------
+cmd_rev_parse() {
+  local wdir
+  wdir="$(work_dir)"
+
+  if ! has_git "$wdir"; then
+    echo "Error: no working copy at $wdir (run 'repo-git checkout' first)" >&2
+    exit 1
+  fi
+
+  git -C "$wdir" rev-parse HEAD
+}
+
+# ---------------------------------------------------------------------------
+# status -- show working copy status
+# ---------------------------------------------------------------------------
+cmd_status() {
+  local wdir
+  wdir="$(work_dir)"
+
+  if ! has_git "$wdir"; then
+    echo "No working copy at $wdir"
+    return 1
+  fi
+
+  git -C "$wdir" status
+}
+
+# ---------------------------------------------------------------------------
+# main dispatch
+# ---------------------------------------------------------------------------
+if [[ $# -eq 0 ]]; then
+  usage
+fi
+
+COMMAND="$1"; shift
+
+case "$COMMAND" in
+  init)         cmd_init "$@" ;;
+  checkout)     cmd_checkout "${1:-}" ;;
+  commit-push)  cmd_commit_push "$@" ;;
+  rev-parse)    cmd_rev_parse ;;
+  status)       cmd_status ;;
+  --help|-h)    usage ;;
+  *)            echo "Error: unknown command: $COMMAND" >&2; usage ;;
+esac

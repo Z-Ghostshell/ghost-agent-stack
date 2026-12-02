@@ -1,0 +1,7 @@
+#!/bin/sh
+# GIT_ASKPASS helper: returns token for HTTPS password prompts.
+# Never writes credentials to disk.
+case "$1" in
+  *assword*) echo "${GITHUB_TOKEN:-${GH_TOKEN:-}}" ;;
+  *sername*) echo "x-access-token" ;;
+esac

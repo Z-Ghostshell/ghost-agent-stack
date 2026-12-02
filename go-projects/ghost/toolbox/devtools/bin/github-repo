@@ -1,0 +1,658 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TOOLBOX_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+[[ -f "$TOOLBOX_DIR/env.sh" ]] && source "$TOOLBOX_DIR/env.sh"
+
+WORKSPACE="${AGENT_WORKSPACE:-}"
+REPOS_DIR_NAME="repos"
+SSH_KEY_PATH="/etc/github-ssh/id_ed25519"
+
+export GIT_AUTHOR_NAME="ghost-agent"
+export GIT_AUTHOR_EMAIL="ghost@agent"
+export GIT_COMMITTER_NAME="ghost-agent"
+export GIT_COMMITTER_EMAIL="ghost@agent"
+
+if [[ -z "${GIT_CONFIG_COUNT:-}" ]]; then
+  export GIT_CONFIG_COUNT=2
+  export GIT_CONFIG_KEY_0="core.fileMode"
+  export GIT_CONFIG_VALUE_0="false"
+  export GIT_CONFIG_KEY_1="core.sharedRepository"
+  export GIT_CONFIG_VALUE_1="umask"
+fi
+
+# ---------------------------------------------------------------------------
+# Auth detection (priority: token > SSH > public-only)
+# ---------------------------------------------------------------------------
+setup_auth() {
+  # gh CLI and some setups use GH_TOKEN only; git credential helper needs a single value.
+  if [[ -z "${GITHUB_TOKEN:-}" && -n "${GH_TOKEN:-}" ]]; then
+    export GITHUB_TOKEN="$GH_TOKEN"
+  fi
+  if [[ -n "${GITHUB_TOKEN:-}" && -z "${GH_TOKEN:-}" ]]; then
+    export GH_TOKEN="$GITHUB_TOKEN"
+  fi
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+    export GIT_ASKPASS="github-askpass"
+    export GIT_TERMINAL_PROMPT=0
+    AUTH_MODE="token"
+  elif [[ -f "$SSH_KEY_PATH" ]]; then
+    export GIT_SSH_COMMAND="ssh -i $SSH_KEY_PATH -o StrictHostKeyChecking=accept-new"
+    AUTH_MODE="ssh"
+  else
+    AUTH_MODE="public"
+  fi
+}
+
+# Convert git@github.com:org/repo.git -> https://github.com/org/repo.git
+# when using token auth (SSH URLs won't work with GIT_ASKPASS).
+normalize_url() {
+  local url="$1"
+  if [[ "$AUTH_MODE" == "token" && "$url" =~ ^git@github\.com:(.+)$ ]]; then
+    echo "https://github.com/${BASH_REMATCH[1]}"
+  else
+    echo "$url"
+  fi
+}
+
+# Extract repo name from URL: https://github.com/org/repo.git -> repo
+extract_name() {
+  local url="$1"
+  local name
+  name="$(basename "$url")"
+  name="${name%.git}"
+  echo "$name"
+}
+
+repos_base() {
+  if [[ -z "$WORKSPACE" ]]; then
+    echo "Error: AGENT_WORKSPACE is not set" >&2
+    exit 1
+  fi
+  echo "$WORKSPACE/$REPOS_DIR_NAME"
+}
+
+has_git() {
+  local dir="$1"
+  [[ -d "$dir/.git" ]] || [[ -f "$dir/.git" ]]
+}
+
+# Resolve <repo> argument to a directory path. If omitted, use the sole repo.
+resolve_repo() {
+  local repo="${1:-}"
+  local base
+  base="$(repos_base)"
+
+  if [[ -n "$repo" ]]; then
+    local rdir="$base/$repo"
+    if ! has_git "$rdir"; then
+      echo "Error: no repo '$repo' at $rdir" >&2
+      echo "Run 'github-repo list' to see available repos." >&2
+      exit 1
+    fi
+    echo "$rdir"
+    return
+  fi
+
+  # No repo arg: auto-detect if exactly one repo exists.
+  if [[ ! -d "$base" ]]; then
+    echo "Error: no repos cloned yet. Run 'github-repo clone <url>' first." >&2
+    exit 1
+  fi
+
+  local dirs=()
+  for d in "$base"/*/; do
+    [[ -d "$d" ]] && has_git "$d" && dirs+=("$d")
+  done
+
+  if [[ ${#dirs[@]} -eq 0 ]]; then
+    echo "Error: no repos cloned yet. Run 'github-repo clone <url>' first." >&2
+    exit 1
+  elif [[ ${#dirs[@]} -eq 1 ]]; then
+    echo "${dirs[0]%/}"
+  else
+    echo "Error: multiple repos exist; specify which one:" >&2
+    for d in "${dirs[@]}"; do
+      echo "  $(basename "${d%/}")" >&2
+    done
+    exit 1
+  fi
+}
+
+require_auth_for_push() {
+  if [[ "$AUTH_MODE" == "public" ]]; then
+    echo "Error: no GITHUB_TOKEN, GH_TOKEN, or SSH key configured. Push and pull of private repos require authentication." >&2
+    exit 1
+  fi
+}
+
+# owner/repo from origin URL (HTTPS or git@github.com)
+parse_github_owner_repo() {
+  local url="$1"
+  url="${url%.git}"
+  if [[ "$url" =~ github\.com[:/](.+)/(.+)$ ]]; then
+    echo "${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
+    return 0
+  fi
+  echo "Error: could not parse GitHub owner/repo from remote URL: $1" >&2
+  return 1
+}
+
+# https://github.com/org/repo/pull/new/branch — works after push
+print_pr_new_url() {
+  local rdir="$1"
+  local branch="${2:-}"
+  [[ -z "$branch" ]] && branch="$(git -C "$rdir" branch --show-current)"
+  local remote owner_repo
+  remote="$(git -C "$rdir" remote get-url origin 2>/dev/null)" || {
+    echo "Error: no origin remote in $rdir" >&2
+    return 1
+  }
+  owner_repo="$(parse_github_owner_repo "$remote")" || return 1
+  echo "https://github.com/${owner_repo}/pull/new/${branch}"
+}
+
+require_gh() {
+  if ! command -v gh &>/dev/null; then
+    echo "Error: gh is not installed or not on PATH." >&2
+    return 1
+  fi
+}
+
+usage() {
+  cat <<EOF
+Usage: github-repo <command> [options]
+
+Commands:
+  clone  <url> [--name <dir>] [--branch <b>]  Clone a GitHub repo into workspace
+  pull   [<repo>]                              Pull latest changes
+  push   [<repo>] [--branch <b>]              Push committed changes
+  commit [<repo>] --message <msg>             Stage all + commit
+  status [<repo>]                             Show git status
+  list   [--json]                             List all cloned repos (JSON with --json)
+  branch [<repo>] [--create <name>]           List or create branches
+  pr     create [<repo>] --title <t> [--body <b>] [--base <br>] [--head <br>]  Open PR via gh
+  pr     url [<repo>]                         Print GitHub /pull/new/... URL for current branch
+  gh     [<repo>] -- <gh-args>...             Run gh in repo dir (passthrough)
+  remove <repo>                               Remove a repo from workspace
+
+Environment:
+  GITHUB_TOKEN       GitHub personal access token or fine-grained token (HTTPS auth)
+  GH_TOKEN           Same as GITHUB_TOKEN if GITHUB_TOKEN is unset (gh CLI convention)
+  AGENT_WORKSPACE    Agent workspace directory (required; set by sandbox)
+
+Repos are cloned into \$AGENT_WORKSPACE/repos/<name>/.
+EOF
+  exit 0
+}
+
+# ---------------------------------------------------------------------------
+# clone
+# ---------------------------------------------------------------------------
+cmd_clone() {
+  local url="" name="" branch=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --name)   name="$2"; shift 2 ;;
+      --branch) branch="$2"; shift 2 ;;
+      --help|-h) usage ;;
+      -*)       echo "Error: unknown flag: $1" >&2; exit 1 ;;
+      *)        url="$1"; shift ;;
+    esac
+  done
+
+  if [[ -z "$url" ]]; then
+    echo "Error: repository URL is required" >&2
+    echo "Usage: github-repo clone <url> [--name <dir>] [--branch <branch>]" >&2
+    exit 1
+  fi
+
+  local clone_url
+  clone_url="$(normalize_url "$url")"
+
+  if [[ -z "$name" ]]; then
+    name="$(extract_name "$url")"
+  fi
+
+  local base
+  base="$(repos_base)"
+  local target="$base/$name"
+
+  if [[ -d "$target" ]]; then
+    echo "Error: directory '$name' already exists at $target" >&2
+    echo "Use --name <alternate> to clone with a different directory name." >&2
+    exit 1
+  fi
+
+  mkdir -p "$base"
+
+  local branch_args=()
+  if [[ -n "$branch" ]]; then
+    branch_args=(--branch "$branch")
+  fi
+
+  echo "Cloning $clone_url into repos/$name/..."
+  if [[ ${#branch_args[@]} -gt 0 ]]; then
+    git clone "${branch_args[@]}" "$clone_url" "$target"
+  else
+    git clone "$clone_url" "$target"
+  fi
+  echo "Cloned: repos/$name/ ($(git -C "$target" branch --show-current))"
+}
+
+# ---------------------------------------------------------------------------
+# pull
+# ---------------------------------------------------------------------------
+cmd_pull() {
+  local rdir
+  rdir="$(resolve_repo "${1:-}")"
+
+  echo "Pulling latest in $(basename "$rdir")..."
+  git -C "$rdir" pull --ff-only || git -C "$rdir" pull --rebase
+  echo "Updated: $(basename "$rdir") ($(git -C "$rdir" branch --show-current))"
+}
+
+# ---------------------------------------------------------------------------
+# push
+# ---------------------------------------------------------------------------
+cmd_push() {
+  require_auth_for_push
+
+  local repo="" branch=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --branch) branch="$2"; shift 2 ;;
+      --help|-h) usage ;;
+      -*)       echo "Error: unknown flag: $1" >&2; exit 1 ;;
+      *)        repo="$1"; shift ;;
+    esac
+  done
+
+  local rdir
+  rdir="$(resolve_repo "$repo")"
+
+  local current_branch
+  current_branch="$(git -C "$rdir" branch --show-current)"
+  local push_branch="${branch:-$current_branch}"
+
+  echo "Pushing $(basename "$rdir") ($push_branch)..."
+  if ! git -C "$rdir" push origin "$push_branch" 2>&1; then
+    echo "Push failed, trying with --set-upstream..."
+    git -C "$rdir" push --set-upstream origin "$push_branch"
+  fi
+  echo "Pushed: $(basename "$rdir") ($push_branch)"
+}
+
+# ---------------------------------------------------------------------------
+# commit
+# ---------------------------------------------------------------------------
+cmd_commit() {
+  local repo="" message=""
+
+  # First positional arg could be repo name (if not a flag).
+  local args=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --message|-m) message="$2"; shift 2 ;;
+      --help|-h)    usage ;;
+      -*)           echo "Error: unknown flag: $1" >&2; exit 1 ;;
+      *)            args+=("$1"); shift ;;
+    esac
+  done
+  repo="${args[0]:-}"
+
+  local rdir
+  rdir="$(resolve_repo "$repo")"
+
+  git -C "$rdir" add -A
+
+  if git -C "$rdir" diff --cached --quiet; then
+    echo "No changes to commit in $(basename "$rdir")."
+    return 0
+  fi
+
+  [[ -z "$message" ]] && message="Agent update"
+  git -C "$rdir" commit -m "$message"
+  echo "Committed in $(basename "$rdir"): $message"
+}
+
+# ---------------------------------------------------------------------------
+# status
+# ---------------------------------------------------------------------------
+cmd_status() {
+  local rdir
+  rdir="$(resolve_repo "${1:-}")"
+  git -C "$rdir" status
+}
+
+# ---------------------------------------------------------------------------
+# list
+# ---------------------------------------------------------------------------
+cmd_list_json() {
+  # Use system Python (/usr/bin/python3 from Dockerfile), not PATH-first mise shims
+  # (broken shims cause: "python3 is not a valid shim").
+  /usr/bin/python3 <<'PY'
+import json
+import os
+import subprocess
+
+workspace = os.environ.get("AGENT_WORKSPACE") or ""
+base = os.path.join(workspace, "repos")
+out = []
+if not os.path.isdir(base):
+    print("[]")
+    raise SystemExit(0)
+
+for name in sorted(os.listdir(base)):
+    d = os.path.join(base, name)
+    if not os.path.isdir(d):
+        continue
+    git_dir = os.path.join(d, ".git")
+    if not (os.path.isdir(git_dir) or os.path.isfile(git_dir)):
+        continue
+    try:
+        br = subprocess.run(
+            ["git", "-C", d, "branch", "--show-current"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        rbranch = (br.stdout or "").strip() or "detached"
+    except Exception:
+        rbranch = "unknown"
+    try:
+        rr = subprocess.run(
+            ["git", "-C", d, "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        rremote = (rr.stdout or "").strip() or "unknown"
+    except Exception:
+        rremote = "unknown"
+    rstatus = "clean"
+    try:
+        d1 = subprocess.run(["git", "-C", d, "diff", "--quiet"], capture_output=True, timeout=30)
+        d2 = subprocess.run(["git", "-C", d, "diff", "--cached", "--quiet"], capture_output=True, timeout=30)
+        if d1.returncode != 0 or d2.returncode != 0:
+            st = subprocess.run(
+                ["git", "-C", d, "status", "--porcelain"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            lines = [ln for ln in (st.stdout or "").splitlines() if ln.strip()]
+            rstatus = f"{len(lines)} modified"
+    except Exception:
+        rstatus = "unknown"
+    out.append({"name": name, "branch": rbranch, "remote": rremote, "status": rstatus})
+
+print(json.dumps(out))
+PY
+}
+
+cmd_list() {
+  local json_out=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --json) json_out=1; shift ;;
+      --help|-h) usage ;;
+      -*)
+        echo "Error: unknown flag: $1" >&2
+        exit 1
+        ;;
+      *)
+        echo "Error: unexpected argument: $1" >&2
+        exit 1
+        ;;
+    esac
+  done
+
+  if [[ "$json_out" -eq 1 ]]; then
+    cmd_list_json
+    return 0
+  fi
+
+  local base
+  base="$(repos_base)"
+
+  if [[ ! -d "$base" ]]; then
+    echo "No repos cloned yet."
+    return 0
+  fi
+
+  local found=0
+  printf "%-20s %-20s %-50s %s\n" "REPO" "BRANCH" "REMOTE" "STATUS"
+  for d in "$base"/*/; do
+    [[ -d "$d" ]] || continue
+    has_git "$d" || continue
+    found=1
+
+    local rname
+    rname="$(basename "${d%/}")"
+    local rbranch
+    rbranch="$(git -C "$d" branch --show-current 2>/dev/null || echo "detached")"
+    local rremote
+    rremote="$(git -C "$d" remote get-url origin 2>/dev/null || echo "unknown")"
+
+    local rstatus="clean"
+    if ! git -C "$d" diff --quiet 2>/dev/null || ! git -C "$d" diff --cached --quiet 2>/dev/null; then
+      local count
+      count="$(git -C "$d" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+      rstatus="${count} modified"
+    fi
+
+    printf "%-20s %-20s %-50s %s\n" "$rname" "$rbranch" "$rremote" "$rstatus"
+  done
+
+  if [[ $found -eq 0 ]]; then
+    echo "No repos cloned yet."
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# branch
+# ---------------------------------------------------------------------------
+cmd_branch() {
+  local repo="" create=""
+
+  local args=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --create) create="$2"; shift 2 ;;
+      --help|-h) usage ;;
+      -*)       echo "Error: unknown flag: $1" >&2; exit 1 ;;
+      *)        args+=("$1"); shift ;;
+    esac
+  done
+  repo="${args[0]:-}"
+
+  local rdir
+  rdir="$(resolve_repo "$repo")"
+
+  if [[ -n "$create" ]]; then
+    git -C "$rdir" checkout -b "$create"
+    echo "Created and switched to branch '$create' in $(basename "$rdir")."
+  else
+    git -C "$rdir" branch -a
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# remove
+# ---------------------------------------------------------------------------
+cmd_remove() {
+  local repo="${1:-}"
+  if [[ -z "$repo" ]]; then
+    echo "Error: repo name is required" >&2
+    echo "Usage: github-repo remove <repo>" >&2
+    exit 1
+  fi
+
+  local base
+  base="$(repos_base)"
+  local target="$base/$repo"
+
+  if [[ ! -d "$target" ]]; then
+    echo "Error: no repo '$repo' at $target" >&2
+    exit 1
+  fi
+
+  rm -rf "$target"
+  echo "Removed: repos/$repo/"
+}
+
+# ---------------------------------------------------------------------------
+# pr / gh (GitHub CLI — runs inside devtools, not tool.cli allowlist)
+# ---------------------------------------------------------------------------
+cmd_pr_url() {
+  local rdir
+  rdir="$(resolve_repo "${1:-}")"
+  print_pr_new_url "$rdir" ""
+}
+
+cmd_pr_create() {
+  require_auth_for_push
+
+  local repo="" title="" body="" base="" head=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --title) title="$2"; shift 2 ;;
+      --body)  body="$2"; shift 2 ;;
+      --base)  base="$2"; shift 2 ;;
+      --head)  head="$2"; shift 2 ;;
+      --help|-h)
+        echo "Usage: github-repo pr create [<repo>] --title <title> [--body <text>] [--base <branch>] [--head <branch>]" >&2
+        exit 0
+        ;;
+      -*)
+        echo "Error: unknown flag: $1" >&2
+        exit 1
+        ;;
+      *)
+        if [[ -n "$repo" ]]; then
+          echo "Error: unexpected argument: $1" >&2
+          exit 1
+        fi
+        repo="$1"
+        shift
+        ;;
+    esac
+  done
+
+  if [[ -z "$title" ]]; then
+    echo "Error: --title is required" >&2
+    echo "Usage: github-repo pr create [<repo>] --title <title> [--body <text>] [--base <branch>] [--head <branch>]" >&2
+    exit 1
+  fi
+
+  local rdir
+  rdir="$(resolve_repo "$repo")"
+
+  local head_branch
+  head_branch="${head:-$(git -C "$rdir" branch --show-current)}"
+
+  if ! require_gh; then
+    echo "Open this URL in a browser to open a PR (branch pushed):" >&2
+    print_pr_new_url "$rdir" "$head_branch"
+    exit 1
+  fi
+
+  local -a gh_args
+  gh_args=(pr create --title "$title")
+  [[ -n "$body" ]] && gh_args+=(--body "$body")
+  [[ -n "$base" ]] && gh_args+=(--base "$base")
+  [[ -n "$head" ]] && gh_args+=(--head "$head")
+
+  local gh_failed=0
+  if ! (cd "$rdir" && gh "${gh_args[@]}"); then
+    gh_failed=1
+  fi
+
+  if [[ "$gh_failed" -eq 1 ]]; then
+    echo "" >&2
+    echo "gh pr create failed or was incomplete. Open this URL to finish the PR:" >&2
+    print_pr_new_url "$rdir" "$head_branch"
+    exit 1
+  fi
+}
+
+cmd_gh() {
+  local args=()
+  while [[ $# -gt 0 && "$1" != "--" ]]; do
+    args+=("$1")
+    shift
+  done
+
+  if [[ "$1" != "--" ]]; then
+    echo "Error: use: github-repo gh [<repo>] -- <gh arguments...>" >&2
+    echo "Example: github-repo gh myapp -- pr view 123" >&2
+    exit 1
+  fi
+  shift
+
+  local rdir
+  if [[ ${#args[@]} -eq 0 ]]; then
+    rdir="$(resolve_repo "")"
+  elif [[ ${#args[@]} -eq 1 ]]; then
+    rdir="$(resolve_repo "${args[0]}")"
+  else
+    echo "Error: expected 0 or 1 repo name before --" >&2
+    exit 1
+  fi
+
+  if ! require_gh; then
+    exit 1
+  fi
+
+  (cd "$rdir" && gh "$@")
+}
+
+cmd_pr() {
+  local sub="${1:-}"
+  if [[ -z "$sub" ]]; then
+    echo "Error: github-repo pr create|url ..." >&2
+    exit 1
+  fi
+  shift
+  case "$sub" in
+    create) cmd_pr_create "$@" ;;
+    url)    cmd_pr_url "$@" ;;
+    --help|-h)
+      echo "Usage: github-repo pr create [<repo>] --title <t> [--body ...] [--base ...] [--head ...]" >&2
+      echo "       github-repo pr url [<repo>]" >&2
+      exit 0
+      ;;
+    *)
+      echo "Error: unknown pr subcommand: $sub (expected create or url)" >&2
+      exit 1
+      ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------
+# main dispatch
+# ---------------------------------------------------------------------------
+setup_auth
+
+if [[ $# -eq 0 ]]; then
+  usage
+fi
+
+COMMAND="$1"; shift
+
+case "$COMMAND" in
+  clone)   cmd_clone "$@" ;;
+  pull)    cmd_pull "${1:-}" ;;
+  push)    cmd_push "$@" ;;
+  commit)  cmd_commit "$@" ;;
+  status)  cmd_status "${1:-}" ;;
+  list)    cmd_list "$@" ;;
+  branch)  cmd_branch "$@" ;;
+  pr)      cmd_pr "$@" ;;
+  gh)      cmd_gh "$@" ;;
+  remove)  cmd_remove "${1:-}" ;;
+  --help|-h) usage ;;
+  *)       echo "Error: unknown command: $COMMAND" >&2; usage ;;
+esac
