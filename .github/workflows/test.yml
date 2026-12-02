@@ -1,0 +1,70 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - go-libs/cloudlog
+          - go-libs/vaultcrypto
+          - go-projects/ghost
+          - go-projects/ghostvault
+          - go-projects/ghost-artifact
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          working-directory: ${{ matrix.module }}
+
+      - name: Unit tests
+        working-directory: ${{ matrix.module }}
+        run: go test ./... -race -count=1
+
+  dashboards:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [ghost-dashboard, ghostvault-dashboard]
+    defaults:
+      run:
+        working-directory: fe-projects/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: fe-projects/${{ matrix.app }}/.nvmrc
+          cache: npm
+          cache-dependency-path: fe-projects/${{ matrix.app }}/package-lock.json
+
+      - run: corepack enable
+      - run: npm ci
+      - run: npm run build
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

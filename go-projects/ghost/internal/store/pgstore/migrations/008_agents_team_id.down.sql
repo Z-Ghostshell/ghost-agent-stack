@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS idx_agents_team;
+ALTER TABLE agents DROP COLUMN IF EXISTS team_id;

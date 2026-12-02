@@ -1,0 +1,1 @@
+ALTER TABLE agent_skills DROP COLUMN IF EXISTS origin;

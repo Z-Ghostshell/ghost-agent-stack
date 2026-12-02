@@ -1,0 +1,79 @@
+name: devtools
+description: "Developer environment tools -- Cursor Agent, Claude Agent, Git and local repo management"
+
+defaults:
+  timeout_sec: 600
+  max_output_bytes: 262144
+
+workspace:
+  root: .
+  shell: /bin/bash
+  timeout_sec: 600
+  max_output_bytes: 262144
+  path_add:
+    - bin
+
+tools:
+  - name: cursor-agent
+    binary: run-cursor-agent
+    description: >
+      Run Cursor AI agent in non-interactive mode on a codebase.
+      Delegates coding tasks (refactoring, bug fixes, code generation,
+      reviews) to the Cursor AI agent CLI which can read, edit, and
+      create files in the target repository.
+      For artifact repos use the sandbox path /workspace/artifact-repo
+      (never a literal /mnt/workspace/... path).
+    usage: |
+      --folder /workspace/artifact-repo --rules website-builder --prompt "build a website for Acme Corp..."
+      --folder $WORKSPACE_ROOT/<repo> --rules website-builder --prompt "build a website for Acme Corp..."
+      --folder $WORKSPACE_ROOT/<repo> --prompt "refactor auth module"
+      --folder $WORKSPACE_ROOT/<repo> --prompt "fix the failing tests" --model gpt-5.2
+    test:
+      args: "--version"
+
+  - name: claude-agent
+    binary: run-claude-agent
+    description: >
+      Run Claude Code agent in non-interactive mode on a codebase.
+      Delegates coding tasks (refactoring, bug fixes, code generation,
+      reviews) to the Claude Code CLI which can read, edit, and
+      create files in the target repository.
+      For artifact repos use the sandbox path /workspace/artifact-repo
+      (never a literal /mnt/workspace/... path).
+    usage: |
+      --folder /workspace/artifact-repo --prompt "refactor the about page copy"
+      --folder $WORKSPACE_ROOT/<repo> --prompt "refactor auth module"
+      --folder $WORKSPACE_ROOT/<repo> --prompt "fix the failing tests" --model claude-sonnet-4-20250514
+    test:
+      args: "--version"
+
+  - name: repo-git
+    binary: repo-git
+    description: >
+      Manage artifact repo working copies for business websites. Clone or
+      pull repos into the agent workspace (checkout) and commit+push
+      changes back (commit-push). The repo is pre-created by the platform.
+    usage: |
+      checkout <repo_id>                               # clone or pull into $AGENT_WORKSPACE/artifact-repo
+      commit-push --message "Build site" --author bot  # stage, commit, push; prints HEAD_SHA
+      rev-parse                                        # full 40-char HEAD (for publish_website)
+      status                                           # show working copy status
+
+  - name: github-repo
+    binary: github-repo
+    description: >
+      Clone and manage GitHub repositories in the agent workspace.
+      Supports public and private repos via HTTPS+token or SSH.
+      Use for multi-repo development, code review, and collaboration.
+    usage: |
+      clone git@github.com:org/repo.git               # clone into repos/repo/
+      clone https://github.com/org/repo --name myapp   # clone with custom dir name
+      list                                              # show all cloned repos
+      status myapp                                      # git status
+      commit myapp --message "fix bug"                  # stage all + commit
+      push myapp                                        # push to remote
+      branch myapp --create feature/x                   # create a new branch
+      pr create myapp --title "feat: x" --body "..."    # open PR via gh (after push)
+      pr url myapp                                      # print /pull/new/... URL for browser
+      gh myapp -- pr view 42                             # passthrough gh in repo dir
+      remove myapp                                      # delete repo from workspace

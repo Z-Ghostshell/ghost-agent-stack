@@ -1,0 +1,28 @@
+# Build output
+bin/
+*.exe
+coverage.out
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and builds
+node_modules/
+dist/
+vendor/
+go.work
+go.work.sum
+
+# Local data
+data/
+prompt_debug/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db

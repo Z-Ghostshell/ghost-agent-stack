@@ -1,0 +1,7 @@
+
+[tools]
+go = "1.25.7"
+python = "3.12.13"
+node = "24"
+pnpm = "10.30.3"
+"npm:@anthropic-ai/claude-code" = "latest"

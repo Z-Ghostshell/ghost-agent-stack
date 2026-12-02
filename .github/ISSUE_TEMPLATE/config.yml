@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ghost overview and contributing
+    url: https://ghost.bizs.app/contribute.html
+    about: Broader coordination and contribution info
+  - name: GhostVault overview
+    url: https://ghostvault.bizs.app/
+    about: What GhostVault is and how to connect Claude, Cursor, or ChatGPT

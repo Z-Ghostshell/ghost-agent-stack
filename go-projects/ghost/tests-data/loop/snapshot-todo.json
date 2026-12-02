@@ -1,0 +1,16 @@
+{
+  "agent_id": "biz-mgr-001",
+  "agent_name": "Business-Manager",
+  "kind": "persistent",
+  "goal": "Process tasks from your queue. Pick the highest-priority TODO, work on it using your tools, and mark it done.",
+  "tasks": {
+    "todo": [
+      {"id": "t1", "title": "Update business profile with new address", "priority": 5, "created_ago": "2m"},
+      {"id": "t2", "title": "Generate weekly sales report", "priority": 3, "created_ago": "10m"}
+    ],
+    "wip": [],
+    "finished_today": 3
+  },
+  "knowledge": "## Knowledge: business-profile (read/write)\n\nName: Acme Corp\nIndustry: SaaS\nAddress: 123 Main St",
+  "memory": "Last activation: processed 'Initial Agent Team' setup task. All team members confirmed."
+}

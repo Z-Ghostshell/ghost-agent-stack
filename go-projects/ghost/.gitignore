@@ -1,0 +1,17 @@
+# Local env
+.env
+.env.*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+
+# Test / debug
+coverage.out
+prompt_debug/
+
+# Go vendored deps (regenerated via `go mod vendor`; required only for OSS publish)
+vendor/

@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories:
+      - /go-libs/cloudlog
+      - /go-libs/vaultcrypto
+      - /go-projects/ghost
+      - /go-projects/ghostvault
+      - /go-projects/ghost-artifact
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directories:
+      - /fe-projects/ghost-dashboard
+      - /fe-projects/ghostvault-dashboard
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

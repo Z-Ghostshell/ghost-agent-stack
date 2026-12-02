@@ -1,0 +1,152 @@
+# world6 Mafia: player agent ids are always town-1..town-8 (neutral public labels).
+# Roles are assigned only at match start via moderator knowledge — not in this file.
+world: world6-Mafia-Town
+world_id: world6
+
+agents:
+  - id: moderator
+    name: Moderator
+    archetype: moderator
+  - id: town-1
+    name: Alpha
+    archetype: mafia-town-skeptic
+  - id: town-2
+    name: Bravo
+    archetype: mafia-town-diplomat
+  - id: town-3
+    name: Charlie
+    archetype: mafia-town-hothead
+  - id: town-4
+    name: Delta
+    archetype: mafia-town-analyst
+  - id: town-5
+    name: Echo
+    archetype: mafia-town-quiet
+  - id: town-6
+    name: Foxtrot
+    archetype: mafia-town-performer
+  - id: town-7
+    name: Golf
+    archetype: mafia-town-loyalist
+  - id: town-8
+    name: Hotel
+    archetype: mafia-town-wildcard
+
+player:
+  id: moderator
+
+server:
+  addr: ":2368"
+  log_level: info
+  shutdown_timeout: 30
+
+paths:
+  data: data
+  agents: architect/worlds/world6-Mafia-Town/agents
+  skills: architect/skills
+  tasks: architect/tasks
+  worlds: architect/worlds
+
+channels:
+  slack:
+    enabled: false
+    agent_id: moderator
+
+chat_policy:
+  send:
+    - type: all
+  # Townfolks: moderator + all players — public table only (no syscall.broadcast); see laws.md.
+  # Dashboard: Chat → World Channels opens a read-only live stream; membership here is for agents.
+  startup_channels:
+    - name: Townfolks
+      creator_id: moderator
+      gated: true
+      members:
+        - moderator
+        - town-1
+        - town-2
+        - town-3
+        - town-4
+        - town-5
+        - town-6
+        - town-7
+        - town-8
+
+toolboxes:
+  devtools:
+    enabled: true
+  universe:
+    enabled: false
+
+tool_costs:
+  default: 1
+  tools:
+    google_search: 2
+    cursor-agent: 7
+    claude-agent: 7
+
+cli_policy:
+  mode: allowlist
+  default_cost: 3
+  tiers:
+    free:
+      cost: 1
+      commands: [ls, pwd, echo, cat, head, tail, wc, sort, uniq, find, grep, rg, which, env, date, whoami, file, stat, tree, less, dirname, basename, realpath, test, true, false, printf, seq]
+    standard:
+      cost: 2
+      commands: [git, gh, curl, wget, python, python3, bash, sh, node, jq, sed, awk, tr, diff, patch, tar, gzip, gunzip, zip, unzip, make, touch, mkdir, cp, mv, rm, ln, chmod, tee, xargs, ssh, scp]
+    expensive:
+      cost: 8
+      commands: [pip, pip3, npm, npx, yarn, pnpm, docker, docker-compose, cargo, go]
+    denied:
+      commands: [sudo, su, mount, umount, mkfs, reboot, shutdown, poweroff, halt, kill, pkill, killall, apt, apt-get, dpkg, yum, brew, snap]
+
+tool_privileges:
+  # Web research (tool.web_search / tool.web_read) is granted only in
+  # world5-Ghostline. This group exists so the two names are *privileged* rather
+  # than public: a tool absent from every group is accessible to every agent
+  # (see config.ResolveToolAccess), so listing them here without assigning the
+  # group to any archetype is what actually withholds them.
+  web-researcher:
+    - tool.web_search
+    - tool.web_read
+  admin:
+    - syscall.agent.list
+    - syscall.agent.create
+    - syscall.agent.stop
+    - syscall.agent.start
+    - syscall.agent.inspect
+    - syscall.resource.usage
+    - syscall.state.read
+    - syscall.state.write
+    - syscall.reflect
+  mafia-moderator:
+    - syscall.reflect
+    - syscall.ask
+    - syscall.knowledge.list
+    - syscall.knowledge.read
+    - syscall.knowledge.create
+    - syscall.knowledge.write
+    - syscall.knowledge.delete
+    - syscall.knowledge.grant
+    - syscall.chat.create
+    - syscall.chat.send
+    - syscall.chat.invite
+    - syscall.chat.remove
+    - syscall.chat.list
+    - syscall.chat.history
+    - channel
+  mafia-player:
+    # Knowledge entries the moderator granted (briefing lists IDs + [own], [read], or [read/write]).
+    - syscall.knowledge.read
+    - syscall.knowledge.write
+    - syscall.chat.send
+    - syscall.chat.history
+    - syscall.chat.list
+  developer:
+    - workspace.read
+    - workspace.write
+    - tool.cli
+  # Browser tool is not ready (schema / sidecar); keep gated until explicitly enabled per-agent.
+  not-ready:
+    - browser

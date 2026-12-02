@@ -1,0 +1,15 @@
+# repository root context for GhostVault images (vaultcrypto replace).
+# Buildkit auto-detects this next to go-projects/ghostvault/Dockerfile.
+
+**
+
+!go-libs/
+!go-libs/vaultcrypto/
+!go-libs/vaultcrypto/**
+
+!go-projects/
+!go-projects/ghostvault/
+!go-projects/ghostvault/**
+
+go-projects/ghostvault/bin/
+go-projects/ghostvault/data/

@@ -1,0 +1,11 @@
+# repository root context for ghost-artifact (cloudlog replace -> go-libs/cloudlog).
+
+**
+
+!go-libs/
+!go-libs/cloudlog/
+!go-libs/cloudlog/**
+
+!go-projects/
+!go-projects/ghost-artifact/
+!go-projects/ghost-artifact/**

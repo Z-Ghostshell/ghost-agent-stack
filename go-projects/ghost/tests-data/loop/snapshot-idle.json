@@ -1,0 +1,13 @@
+{
+  "agent_id": "biz-mgr-001",
+  "agent_name": "Business-Manager",
+  "kind": "persistent",
+  "goal": "Process tasks from your queue. Pick the highest-priority TODO, work on it using your tools, and mark it done.",
+  "tasks": {
+    "todo": [],
+    "wip": [],
+    "finished_today": 5
+  },
+  "knowledge": "## Knowledge: business-profile (read/write)\n\nName: Acme Corp\nIndustry: SaaS",
+  "memory": "Processed all pending tasks. Queue is empty."
+}

@@ -1,0 +1,184 @@
+# Ghost Agent Stack — local development.
+#
+#   make up            # everything
+#   make up-ghost      # Ghost + toolbox + dashboard
+#   make up-vault      # GhostVault + dashboard
+#
+# Ports: Ghost 2368 · Ghost dashboard 5173 · Ghost Postgres 5438 · Toolbox 9092
+#        GhostVault 8080 · GhostVault dashboard 5180 · GhostVault Postgres 5439
+#
+# Ghost reaches GhostVault at http://ghostvault:8080/v1 (see examples/world-config).
+
+name: ghost-agent-stack
+
+x-ghost-volumes: &ghost-volumes
+  - ghost_data:/mnt/data
+  - agent_workspace:/mnt/workspace
+  - artifact_repos:/mnt/repos
+  - ./examples/world-config:/app/config:ro
+  - ./examples/architect:/app/architect:ro
+  - ./go-projects/ghost/toolbox:/app/toolbox:ro
+
+services:
+  # ---------------------------------------------------------------- Ghost
+  ghost-db:
+    profiles: [ghost]
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ghost
+      POSTGRES_USER: ghost
+      POSTGRES_PASSWORD: ghost
+    volumes:
+      - ghost_pg:/var/lib/postgresql/data
+    ports:
+      - "5438:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ghost"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  ghost:
+    profiles: [ghost]
+    build:
+      context: .
+      dockerfile: go-projects/ghost/docker/Dockerfile
+    ports:
+      - "2368:2368"
+    volumes: *ghost-volumes
+    env_file:
+      - go-projects/ghost/docker/env.ghost
+    environment:
+      GHOST_CONFIG_DIR: /app/config
+      DATABASE_URL: postgres://ghost:ghost@ghost-db:5432/ghost?sslmode=disable
+      SESSION_SECRET: dev-session-secret-change-me
+      GHOST_LOG_LEVEL: info
+      GIS_ADMIN_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    depends_on:
+      ghost-db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:2368/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ghost-toolbox:
+    profiles: [ghost]
+    build:
+      context: .
+      dockerfile: projects/ghost-toolbox/Dockerfile
+    privileged: true
+    ports:
+      - "9092:9090"
+    volumes:
+      - agent_workspace:/mnt/workspace
+      - artifact_repos:/mnt/repos
+      - ./examples/world-config:/app/config:ro
+    env_file:
+      - go-projects/ghost/docker/env.ghost
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9090/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  ghost-dashboard:
+    profiles: [ghost]
+    build:
+      context: fe-projects/ghost-dashboard
+    env_file:
+      - go-projects/ghost/docker/env.ghost
+    environment:
+      GIS_DASHBOARD_PUBLIC_URL: http://localhost:5173
+      GIS_DASHBOARD_ENDPOINTS_JSON: '[{"id":"local","label":"Local Ghost","apiBaseUrl":"http://localhost:2368"}]'
+    ports:
+      - "5173:80"
+    depends_on:
+      ghost:
+        condition: service_healthy
+
+  # ----------------------------------------------------------- GhostVault
+  ghostvault-db:
+    profiles: [vault]
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ghostvault
+      POSTGRES_PASSWORD: ghostvault
+      POSTGRES_DB: ghostvault
+    volumes:
+      - ghostvault_pg:/var/lib/postgresql/data
+    ports:
+      - "5439:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ghostvault -d ghostvault"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+  ghostvault:
+    profiles: [vault]
+    build:
+      context: .
+      dockerfile: go-projects/ghostvault/Dockerfile
+    environment:
+      GV_DATABASE_URL: postgres://ghostvault:ghostvault@ghostvault-db:5432/ghostvault?sslmode=disable
+      GV_LISTEN_ADDR: ":8080"
+      GV_BLOB_ROOT: /mnt/vault
+      GV_ADMIN_KEY: "${GV_ADMIN_KEY:-change-me-local-vault-admin-key}"
+      GV_OPENAI_BASE_URL: "${GV_OPENAI_BASE_URL:-https://api.openai.com/v1}"
+      GV_OPENAI_API_KEY: "${GV_OPENAI_API_KEY:-}"
+    volumes:
+      - ghostvault_blobs:/mnt/vault
+    ports:
+      - "8080:8080"
+    depends_on:
+      ghostvault-db:
+        condition: service_healthy
+
+  ghostvault-dashboard:
+    profiles: [vault]
+    build:
+      context: fe-projects/ghostvault-dashboard
+    environment:
+      GHOSTVAULT_DASHBOARD_PUBLIC_URL: http://localhost:5180/dashboard/
+      GHOSTVAULT_DASHBOARD_ENDPOINTS_JSON: '[{"id":"local","label":"Local GhostVault","apiBaseUrl":"/api"}]'
+
+  # Same-origin edge: the dashboard calls /api/v1/..., gvsvd serves /v1/... without CORS.
+  ghostvault-edge:
+    profiles: [vault]
+    image: nginx:1.30.1-alpine
+    volumes:
+      - ./deploy/ghostvault-edge.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "5180:80"
+    depends_on:
+      - ghostvault
+      - ghostvault-dashboard
+
+  gvmcp:
+    profiles: [mcp]
+    build:
+      context: .
+      dockerfile: go-projects/ghostvault/Dockerfile
+    entrypoint: ["/usr/local/bin/gvmcp"]
+    environment:
+      GV_URL: http://ghostvault:8080
+      GV_TOKEN: "${GV_MCP_TOKEN:-}"
+      GV_TENANT_ID: "${GV_MCP_TENANT_ID:-}"
+      GV_DEFAULT_COLLECTION: "${GV_MCP_DEFAULT_COLLECTION:-memories}"
+    ports:
+      - "3751:3751"
+    depends_on:
+      - ghostvault
+
+volumes:
+  ghost_pg:
+  ghost_data:
+  agent_workspace:
+  artifact_repos:
+  ghostvault_pg:
+  ghostvault_blobs:

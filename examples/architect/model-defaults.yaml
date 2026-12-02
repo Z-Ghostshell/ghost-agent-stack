@@ -1,0 +1,19 @@
+# Provider-scoped chat tiers. Archetype config.md names a tier
+# (default_lite, default_standard, default_high) or a concrete model id.
+# Ghost resolves a tier with the agent's provider when it loads the archetype.
+# A concrete id is a pin and does not follow this file.
+#
+# default_high for openai is gpt-6-astra. Astra cannot call tools on Chat
+# Completions. Tool-using agents should stay on default_lite or default_standard.
+openai:
+  default_lite: gpt-6-luna
+  default_standard: gpt-6-sol
+  default_high: gpt-6-astra
+gemini:
+  default_lite: gemini-3.8-flash
+  default_standard: gemini-3.8-flash
+  default_high: gemini-3.1-pro-preview
+anthropic:
+  default_lite: claude-haiku-4-5
+  default_standard: claude-sonnet-5
+  default_high: claude-opus-4-8

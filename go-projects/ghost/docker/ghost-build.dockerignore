@@ -1,0 +1,26 @@
+# repository root context for Ghost images (cloudlog / vaultcrypto replaces).
+# Buildkit auto-detects this via the Dockerfile.dockerignore symlinks next to each
+# Ghost Dockerfile (docker/, projects/ghost-toolbox/).
+# Edit this single file; the symlinks make it apply to every Ghost image.
+
+**
+
+!go-libs/
+!go-libs/cloudlog/
+!go-libs/cloudlog/**
+!go-libs/vaultcrypto/
+!go-libs/vaultcrypto/**
+
+!go-projects/
+!go-projects/ghost/
+!go-projects/ghost/**
+
+go-projects/ghost/vendor/
+go-projects/ghost/data/
+go-projects/ghost/prompt_debug/
+go-projects/ghost/tests-data/
+
+# ghost-toolbox image marker (Dockerfile lives here; no workspace Python bake-in).
+!projects/
+!projects/ghost-toolbox/
+!projects/ghost-toolbox/**

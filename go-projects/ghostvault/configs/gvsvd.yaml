@@ -1,0 +1,48 @@
+embedding:
+  model: text-embedding-3-small
+  dim: 1536
+
+chunker:
+  size: 1200
+  overlap: 200
+  markdown_aware: true
+  max_chunk_bytes: 32768
+
+worker:
+  concurrency: 4
+  max_attempts: 5
+  poll_period: 2s
+  wait_timeout: 120s
+
+extract:
+  enabled: true
+  pdftotext: pdftotext
+  pdftoppm: pdftoppm
+  pdfinfo: pdfinfo
+  tesseract: tesseract
+  ocr_langs: eng
+  pdf_max_pages: 500
+  min_chars_per_page: 32
+  timeout: 10m
+
+search:
+  hybrid_weights:
+    dense: 0.6
+    lexical: 0.4
+  default_k: 20
+  max_k: 200
+
+quota:
+  default_bytes: 5368709120  # 5 GiB
+
+retention:
+  keep_last_n_default: 10
+  gc_interval: 15m
+  gc_grace: 24h
+  stuck_job_timeout: 2h
+  # Forget worker: hard-deletes documents past expires_at (set by per-collection
+  # forget_policy or per-write expires_at). See docs/retention-forget-policy.md.
+  forget_tick_interval: 1h
+
+blob:
+  root: /mnt/vault

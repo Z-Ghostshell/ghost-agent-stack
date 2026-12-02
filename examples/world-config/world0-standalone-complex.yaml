@@ -1,0 +1,143 @@
+# Standalone Complex — single full-privilege agent (Proto / proto-9).
+# Boot: point GIS at this file (e.g. ghost -config config/world0-standalone-complex.yaml).
+world: world0-Standalone-Complex
+world_id: world0
+
+# agents:
+#   - id: proto-9
+#     name: Proto
+#     archetype: standalone-operative
+
+# player:
+#   id: proto-9
+
+server:
+  addr: ":2368"
+  log_level: info
+  shutdown_timeout: 30
+
+paths:
+  data: data
+  agents: architect/worlds/world0-Standalone-Complex/agents
+  skills: architect/skills
+  tasks: architect/tasks
+  worlds: architect/worlds
+
+# Vault binding. Endpoint is shared infrastructure; tenant_id is supplied
+# per-agent via store.Agent.Metadata.vault_tenant_id (set by ghost-agent
+# init). When the per-agent metadata is missing, Ghost falls back to the
+# tenant_id below — leave it empty for the standalone stack so the binding
+# stays per-agent.
+vault:
+  endpoint: http://ghostvault:8080/v1
+  api_key_env: GHOST_VAULT_KEY
+  default_collections: [notes]
+
+# channels:
+#   slack:
+#     enabled: false
+#     agent_id: proto-9
+
+chat_policy:
+  send:
+    - type: all
+
+toolboxes:
+  devtools:
+    enabled: true
+  universe:
+    enabled: false
+
+tool_costs:
+  default: 1
+  tools:
+    tool.browser: 6
+    # Flat 8 is the fallback; tool.browser_live sets per-action cost on the result
+    # (outline/extract 2, collect 4, expand/autoscroll/navigate 8).
+    tool.browser_live: 8
+    tool.google_search: 2
+    tool.python: 4
+    cursor-agent: 7
+    claude-agent: 7
+
+cli_policy:
+  mode: allowlist
+  default_cost: 3
+  tiers:
+    free:
+      cost: 1
+      commands: [ls, pwd, echo, cat, head, tail, wc, sort, uniq, find, grep, rg, which, env, date, whoami, file, stat, tree, less, dirname, basename, realpath, test, true, false, printf, seq]
+    standard:
+      cost: 2
+      commands: [git, gh, curl, wget, python, python3, bash, sh, node, jq, sed, awk, tr, diff, patch, tar, gzip, gunzip, zip, unzip, make, touch, mkdir, cp, mv, rm, ln, chmod, tee, xargs, ssh, scp]
+    expensive:
+      cost: 8
+      commands: [pip, pip3, npm, npx, yarn, pnpm, docker, docker-compose, cargo, go]
+    denied:
+      commands: [sudo, su, mount, umount, mkfs, reboot, shutdown, poweroff, halt, kill, pkill, killall, apt, apt-get, dpkg, yum, brew, snap]
+
+# Matches internal/control/control.go allKnownBuiltinTools — one group for full access.
+tool_privileges:
+  # Web research (tool.web_search / tool.web_read) is granted only in
+  # world5-Ghostline. This group exists so the two names are *privileged* rather
+  # than public: a tool absent from every group is accessible to every agent
+  # (see config.ResolveToolAccess), so listing them here without assigning the
+  # group to any archetype is what actually withholds them.
+  web-researcher:
+    - tool.web_search
+    - tool.web_read
+  standalone-root:
+    - tool.cli
+    - tool.browser
+    - tool.browser_live
+    - tool.fetch
+    - tool.python
+    - tool.google_search
+    - workspace.read
+    - workspace.write
+    - channel
+    - syscall.ask
+    - syscall.broadcast
+    - syscall.state.read
+    - syscall.state.write
+    - syscall.reflect
+    - syscall.agent.list
+    - syscall.agent.stop
+    - syscall.agent.start
+    - syscall.agent.create
+    - syscall.agent.inspect
+    - syscall.resource.usage
+    - syscall.task.create
+    - syscall.task.createself
+    - syscall.task.list
+    - syscall.task.get
+    - syscall.task.brief
+    - syscall.task.update
+    - syscall.task.updateself
+    - syscall.knowledge.list
+    - syscall.knowledge.read
+    - syscall.knowledge.write
+    - syscall.knowledge.delete
+    - syscall.knowledge.create
+    - syscall.knowledge.grant
+    - syscall.chat.create
+    - syscall.chat.send
+    - syscall.chat.invite
+    - syscall.chat.remove
+    - syscall.chat.list
+    - syscall.chat.history
+    - syscall.vault.discover
+    - syscall.vault.write
+    - syscall.vault.propose
+    - syscall.vault.read_draft
+    - syscall.vault.search
+    - syscall.vault.read
+    - syscall.vault.list
+    - syscall.dialog.list
+    - syscall.dialog.read
+    - syscall.dialog.consolidate_mark
+    - schedule.at
+    - schedule.cron
+    - schedule.list
+    - schedule.cancel
+    - util.watch

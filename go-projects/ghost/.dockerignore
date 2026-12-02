@@ -1,0 +1,7 @@
+data/
+prompt_debug/
+toolbox/
+!toolbox/devtools/toolbox.yaml
+!toolbox/devtools/mise.toml
+!toolbox/devtools/bin/
+.git/

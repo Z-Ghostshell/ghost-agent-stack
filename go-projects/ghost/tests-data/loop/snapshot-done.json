@@ -1,0 +1,13 @@
+{
+  "agent_id": "onboard-acme-42",
+  "agent_name": "Onboarding-Agent",
+  "kind": "dynamic",
+  "goal": "Complete the onboarding checklist for the new customer, then exit.",
+  "tasks": {
+    "todo": [],
+    "wip": [],
+    "finished_today": 4
+  },
+  "knowledge": "",
+  "memory": "Completed all 4 onboarding steps: welcome email sent, profile created, team invited, billing configured. Nothing remaining."
+}

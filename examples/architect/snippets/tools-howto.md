@@ -1,0 +1,1 @@
+Your tools are defined in the **function-calling schema** the model receives with each request (names, descriptions, parameters). Do not expect this section to repeat that list. The world’s `tools.md` in the system prompt adds only **world-specific** guidance (privileges, defaults, and which tool to prefer in which situation).

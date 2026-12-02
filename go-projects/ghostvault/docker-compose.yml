@@ -1,0 +1,65 @@
+# GhostVault v2: Postgres (pgvector + pg_trgm) + gvsvd + optional gvmcp.
+# Local dev: cp .env.example .env, then `make compose-up`.
+#
+# gvsvd listens on :8080 inside the container. The blob root is the bind-mounted
+# ./data/blobs (PVC-equivalent). In Kubernetes this is a PVC or gcsfuse mount.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ghostvault
+      POSTGRES_PASSWORD: ghostvault
+      POSTGRES_DB: ghostvault
+    volumes:
+      - gv_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ghostvault -d ghostvault"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "${GV_POSTGRES_HOST_PORT:-5432}:5432"
+
+  ghostvault:
+    build:
+      # Repo root so vaultcrypto replace (../../go-libs/vaultcrypto) is in context.
+      context: ../..
+      dockerfile: go-projects/ghostvault/Dockerfile
+    env_file:
+      - .env
+    environment:
+      GV_DATABASE_URL: postgres://ghostvault:ghostvault@postgres:5432/ghostvault?sslmode=disable
+      GV_LISTEN_ADDR: ":8080"
+      GV_BLOB_ROOT: /mnt/vault
+      GV_ADMIN_KEY: "${GV_ADMIN_KEY:?GV_ADMIN_KEY must be set}"
+      GV_OPENAI_BASE_URL: "${GV_OPENAI_BASE_URL:-https://api.openai.com/v1}"
+      GV_OPENAI_API_KEY: "${GV_OPENAI_API_KEY:-}"
+    volumes:
+      - ./configs/gvsvd.yaml:/etc/ghostvault/gvsvd.yaml:ro
+      - gv_blobs:/mnt/vault
+    ports:
+      - "${GV_HTTP_HOST_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gvmcp:
+    profiles: ["mcp"]
+    build:
+      context: ../..
+      dockerfile: go-projects/ghostvault/Dockerfile
+    entrypoint: ["/usr/local/bin/gvmcp"]
+    environment:
+      GV_URL: http://ghostvault:8080
+      GV_TOKEN: "${GV_MCP_TOKEN:-}"
+      GV_TENANT_ID: "${GV_MCP_TENANT_ID:-}"
+      GV_DEFAULT_COLLECTION: "${GV_MCP_DEFAULT_COLLECTION:-memories}"
+    ports:
+      - "${GV_MCP_HOST_PORT:-3751}:3751"
+    depends_on:
+      - ghostvault
+
+volumes:
+  gv_pg:
+  gv_blobs:
