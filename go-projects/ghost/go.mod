@@ -3,13 +3,13 @@ module github.com/Z-Ghostshell/ghost-agent-stack/ghost
 go 1.25.7
 
 require (
-	github.com/cloudflare/circl v1.6.1
 	cloud.google.com/go/pubsub v1.50.1
+	github.com/Z-Ghostshell/ghost-agent-stack/cloudlog v0.0.0
+	github.com/Z-Ghostshell/ghost-agent-stack/vaultcrypto v0.0.0
+	github.com/cloudflare/circl v1.6.1
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
-	github.com/Z-Ghostshell/ghost-agent-stack/cloudlog v0.0.0
-	github.com/Z-Ghostshell/ghost-agent-stack/vaultcrypto v0.0.0
 	github.com/jackc/pgx/v5 v5.8.0
 	github.com/nats-io/nats.go v1.49.0
 	github.com/robfig/cron/v3 v3.0.1
@@ -49,7 +49,7 @@ require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
-	github.com/klauspost/compress v1.18.2 // indirect
+	github.com/klauspost/compress v1.18.7 // indirect
 	github.com/nats-io/nkeys v0.4.12 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	go.opencensus.io v0.24.0 // indirect
