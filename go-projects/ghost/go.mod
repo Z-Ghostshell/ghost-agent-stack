@@ -3,13 +3,13 @@ module github.com/Z-Ghostshell/ghost-agent-stack/ghost
 go 1.25.7
 
 require (
-	github.com/cloudflare/circl v1.6.1
 	cloud.google.com/go/pubsub v1.50.1
+	github.com/Z-Ghostshell/ghost-agent-stack/cloudlog v0.0.0
+	github.com/Z-Ghostshell/ghost-agent-stack/vaultcrypto v0.0.0
+	github.com/cloudflare/circl v1.6.3
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
-	github.com/Z-Ghostshell/ghost-agent-stack/cloudlog v0.0.0
-	github.com/Z-Ghostshell/ghost-agent-stack/vaultcrypto v0.0.0
 	github.com/jackc/pgx/v5 v5.8.0
 	github.com/nats-io/nats.go v1.49.0
 	github.com/robfig/cron/v3 v3.0.1
