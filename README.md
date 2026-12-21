@@ -76,4 +76,4 @@ This repository was previously `Z-Ghostshell/ghost`. GhostVault v1 lived in `Z-G
 
 ## License
 
-[MIT](LICENSE)
+[MIT + NO CLAUDE (`MITNC-1.0`)](LICENSE)
