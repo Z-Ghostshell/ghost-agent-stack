@@ -3,13 +3,13 @@ module github.com/Z-Ghostshell/ghost-agent-stack/ghost
 go 1.25.7
 
 require (
-	github.com/cloudflare/circl v1.6.1
 	cloud.google.com/go/pubsub v1.50.1
+	github.com/Z-Ghostshell/ghost-agent-stack/cloudlog v0.0.0
+	github.com/Z-Ghostshell/ghost-agent-stack/vaultcrypto v0.0.0
+	github.com/cloudflare/circl v1.6.1
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
-	github.com/Z-Ghostshell/ghost-agent-stack/cloudlog v0.0.0
-	github.com/Z-Ghostshell/ghost-agent-stack/vaultcrypto v0.0.0
 	github.com/jackc/pgx/v5 v5.8.0
 	github.com/nats-io/nats.go v1.49.0
 	github.com/robfig/cron/v3 v3.0.1
@@ -61,9 +61,9 @@ require (
 	go.opentelemetry.io/proto/otlp v1.9.0 // indirect
 	golang.org/x/crypto v0.48.0 // indirect
 	golang.org/x/oauth2 v0.35.0 // indirect
-	golang.org/x/sync v0.19.0 // indirect
+	golang.org/x/sync v0.21.0 // indirect
 	golang.org/x/sys v0.41.0 // indirect
-	golang.org/x/text v0.34.0 // indirect
+	golang.org/x/text v0.39.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
 	google.golang.org/api v0.259.0 // indirect
 	google.golang.org/genproto v0.0.0-20251202230838-ff82c1b0f217 // indirect
